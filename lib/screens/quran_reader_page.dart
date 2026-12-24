@@ -1,89 +1,171 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import '../theme/app_colors.dart';
+import 'package:url_launcher/url_launcher.dart';
 
-class QuranBrowsePage extends StatelessWidget {
+import '../models/models.dart';
+import '../services/quran_service.dart';
+import '../theme/app_colors.dart';
+import '../widgets/async_view.dart';
+
+/// Remembers the reader's chosen translation/tafsir between visits.
+abstract final class QuranPrefs {
+  static String? sourceKey;
+}
+
+const _languageNames = <String, String>{
+  'en': 'English',
+  'ar': 'Arabic',
+  'fr': 'French',
+  'yo': 'Yoruba',
+  'ha': 'Hausa',
+};
+
+class _BrowseData {
+  const _BrowseData({required this.surahs, required this.progress, required this.bookmarks});
+
+  final List<Surah> surahs;
+  final ReadingProgress? progress;
+  final List<QuranBookmark> bookmarks;
+
+  Map<int, Surah> get byId => {for (final surah in surahs) surah.id: surah};
+}
+
+class QuranBrowsePage extends StatefulWidget {
   const QuranBrowsePage({super.key});
 
-  void _openFilters(BuildContext context) {
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      backgroundColor: AppColors.surface,
-      sheetAnimationStyle: const AnimationStyle(
-        duration: Duration(milliseconds: 180),
-        reverseDuration: Duration(milliseconds: 140),
-      ),
-      builder: (_) => const _QuranFilterPanel(),
-    );
+  @override
+  State<QuranBrowsePage> createState() => _QuranBrowsePageState();
+}
+
+class _QuranBrowsePageState extends State<QuranBrowsePage> {
+  final _quran = const QuranService();
+  final _search = TextEditingController();
+  final _scroll = ScrollController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _search.dispose();
+    _scroll.dispose();
+    super.dispose();
   }
 
-  void _openReader(BuildContext context, String name, String arabic, int ayah) {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => QuranReaderPage(
-          surahName: name,
-          arabicName: arabic,
-          initialAyah: ayah,
-        ),
-      ),
+  Future<_BrowseData> _load() async {
+    final surahs = await _quran.surahs();
+    ReadingProgress? progress;
+    List<QuranBookmark> bookmarks = const [];
+    try {
+      progress = await _quran.progress();
+      bookmarks = await _quran.bookmarks();
+    } catch (_) {
+      // Browsing works without a session; progress/bookmarks are optional.
+    }
+    return _BrowseData(surahs: surahs, progress: progress, bookmarks: bookmarks);
+  }
+
+  Future<void> _openReader(Surah surah, {int ayah = 1}) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => QuranReaderPage(surah: surah, initialAyah: ayah)),
     );
+    if (mounted) setState(() {});
+  }
+
+  List<Surah> _filter(List<Surah> surahs) {
+    final query = _query.trim().toLowerCase();
+    if (query.isEmpty) return surahs;
+    return surahs.where((surah) {
+      return surah.name.toLowerCase().contains(query) ||
+          surah.englishName.toLowerCase().contains(query) ||
+          surah.arabicName.contains(query) ||
+          '${surah.number}' == query;
+    }).toList();
   }
 
   @override
-  Widget build(BuildContext context) {
-    const surahs = [
-      ('Al-Fatihah', 'الفاتحة', 7),
-      ('Al-Baqarah', 'البقرة', 286),
-      ('Aal-E-Imran', 'آل عمران', 200),
-      ('An-Nisa', 'النساء', 176),
-      ('Al-Kahf', 'الكهف', 110),
-    ];
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: AppColors.cream,
+        body: SafeArea(
+          child: AsyncView<_BrowseData>(
+            load: _load,
+            loadingLabel: 'Loading the Qur\'an',
+            builder: (context, data, refresh) {
+              final results = _filter(data.surahs);
+              final progress = data.progress;
+              final continueSurah = progress != null && progress.exists
+                  ? data.byId[progress.surahId]
+                  : null;
 
-    return Scaffold(
-      backgroundColor: AppColors.cream,
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 24, 20, 28),
-          children: [
-            const _QuranPageTitle(),
-            const SizedBox(height: 21),
-            TextField(
-              decoration: InputDecoration(
-                hintText: 'Search a surah or ayah',
-                prefixIcon: const Icon(CupertinoIcons.search),
-                suffixIcon: IconButton(
-                  tooltip: 'Open filters',
-                  onPressed: () => _openFilters(context),
-                  icon: const Icon(CupertinoIcons.slider_horizontal_3),
+              return RefreshIndicator(
+                color: AppColors.forest,
+                onRefresh: refresh,
+                child: ListView(
+                  controller: _scroll,
+                  padding: const EdgeInsets.fromLTRB(20, 24, 20, 28),
+                  children: [
+                    const _QuranPageTitle(),
+                    const SizedBox(height: 21),
+                    TextField(
+                      controller: _search,
+                      onChanged: (value) => setState(() => _query = value),
+                      decoration: InputDecoration(
+                        hintText: 'Search a surah by name or number',
+                        prefixIcon: const Icon(CupertinoIcons.search),
+                        suffixIcon: _query.isEmpty
+                            ? null
+                            : IconButton(
+                                tooltip: 'Clear search',
+                                onPressed: () {
+                                  _search.clear();
+                                  setState(() => _query = '');
+                                },
+                                icon: const Icon(CupertinoIcons.xmark_circle_fill),
+                              ),
+                      ),
+                    ),
+                    if (continueSurah != null) ...[
+                      const SizedBox(height: 20),
+                      _ContinueCard(
+                        surah: continueSurah,
+                        onTap: () => _openReader(continueSurah),
+                      ),
+                    ],
+                    if (QuranPrefs.sourceKey != null) ...[
+                      const SizedBox(height: 14),
+                      _SourceBanner(keyName: QuranPrefs.sourceKey!),
+                    ],
+                    const SizedBox(height: 26),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text('Surahs',
+                            style: TextStyle(color: AppColors.ink, fontSize: 17, fontWeight: FontWeight.w800)),
+                        Text('${results.length} of ${data.surahs.length}',
+                            style: const TextStyle(
+                                color: AppColors.forest, fontSize: 12, fontWeight: FontWeight.w800)),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    if (results.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.only(top: 16),
+                        child: EmptyHint(
+                            message: 'No surah matches that search. Try the English or Arabic name.'),
+                      )
+                    else
+                      ...results.map((surah) => QuranSurahTile(
+                            number: surah.number,
+                            name: surah.name,
+                            arabic: surah.arabicName,
+                            verses: surah.ayahCount,
+                            onTap: () => _openReader(surah),
+                          )),
+                  ],
                 ),
-              ),
-            ),
-            const SizedBox(height: 20),
-            _QuranContinueCard(onTap: () => _openReader(context, 'Al-Kahf', 'الكهف', 12)),
-            const SizedBox(height: 26),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text('Surahs', style: TextStyle(color: AppColors.ink, fontSize: 17, fontWeight: FontWeight.w800)),
-                Text('114 total', style: const TextStyle(color: AppColors.forest, fontSize: 12, fontWeight: FontWeight.w800)),
-              ],
-            ),
-            const SizedBox(height: 10),
-            ...surahs.map(
-              (surah) => QuranSurahTile(
-                number: surahs.indexOf(surah) + 1,
-                name: surah.$1,
-                arabic: surah.$2,
-                verses: surah.$3,
-                onTap: () => _openReader(context, surah.$1, surah.$2, 1),
-              ),
-            ),
-          ],
+              );
+            },
+          ),
         ),
-      ),
-    );
-  }
+      );
 }
 
 class _QuranPageTitle extends StatelessWidget {
@@ -93,16 +175,39 @@ class _QuranPageTitle extends StatelessWidget {
   Widget build(BuildContext context) => const Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('YOUR RECITATION', style: TextStyle(color: AppColors.forest, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1.4)),
+          Text('YOUR RECITATION',
+              style: TextStyle(
+                  color: AppColors.forest, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1.4)),
           SizedBox(height: 7),
-          Text("Qur'an", style: TextStyle(color: AppColors.ink, fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: -.8)),
+          Text("Qur'an",
+              style: TextStyle(
+                  color: AppColors.ink, fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: -.8)),
         ],
       );
 }
 
-class _QuranContinueCard extends StatelessWidget {
+class _SourceBanner extends StatelessWidget {
+  const _SourceBanner({required this.keyName});
+  final String keyName;
+
+  @override
+  Widget build(BuildContext context) => Row(children: [
+        const Icon(CupertinoIcons.text_bubble, color: AppColors.forest, size: 15),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            'Reading with $keyName',
+            style: const TextStyle(color: AppColors.muted, fontSize: 12),
+          ),
+        ),
+      ]);
+}
+
+class _ContinueCard extends StatelessWidget {
+  const _ContinueCard({required this.surah, required this.onTap});
+
+  final Surah surah;
   final VoidCallback onTap;
-  const _QuranContinueCard({required this.onTap});
 
   @override
   Widget build(BuildContext context) => Material(
@@ -111,15 +216,38 @@ class _QuranContinueCard extends StatelessWidget {
         child: InkWell(
           borderRadius: BorderRadius.circular(24),
           onTap: onTap,
-          child: Container(
+          child: Padding(
             padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(borderRadius: BorderRadius.circular(24)),
-            child: const Row(
+            child: Row(
               children: [
-                SizedBox(width: 56, height: 64, child: DecoratedBox(decoration: BoxDecoration(color: Color(0x2EE7B967), borderRadius: BorderRadius.all(Radius.circular(15))), child: Icon(CupertinoIcons.book, color: AppColors.gold, size: 30))),
-                SizedBox(width: 15),
-                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('CONTINUE READING', style: TextStyle(color: AppColors.mint, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1)), SizedBox(height: 6), Text('Surah Al-Kahf · Ayah 12', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800)), SizedBox(height: 4), Text('Read with Abdul Basit', style: TextStyle(color: Colors.white60, fontSize: 12))])),
-                Icon(CupertinoIcons.chevron_right, color: Colors.white70, size: 17),
+                Container(
+                  width: 56,
+                  height: 64,
+                  decoration: BoxDecoration(
+                    color: AppColors.gold.withValues(alpha: .18),
+                    borderRadius: BorderRadius.circular(15),
+                  ),
+                  child: const Icon(CupertinoIcons.book, color: AppColors.gold, size: 30),
+                ),
+                const SizedBox(width: 15),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Text('CONTINUE READING',
+                        style: TextStyle(
+                            color: AppColors.mint,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1)),
+                    const SizedBox(height: 6),
+                    Text('Surah ${surah.name}',
+                        style: const TextStyle(
+                            color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 4),
+                    Text('Resume where you left off',
+                        style: const TextStyle(color: Colors.white60, fontSize: 12)),
+                  ]),
+                ),
+                const Icon(CupertinoIcons.chevron_right, color: Colors.white70, size: 17),
               ],
             ),
           ),
@@ -134,7 +262,14 @@ class QuranSurahTile extends StatelessWidget {
   final int verses;
   final VoidCallback onTap;
 
-  const QuranSurahTile({required this.number, required this.name, required this.arabic, required this.verses, required this.onTap});
+  const QuranSurahTile({
+    super.key,
+    required this.number,
+    required this.name,
+    required this.arabic,
+    required this.verses,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) => Material(
@@ -147,10 +282,29 @@ class QuranSurahTile extends StatelessWidget {
             decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.line))),
             child: Row(
               children: [
-                Container(width: 40, height: 40, alignment: Alignment.center, decoration: BoxDecoration(color: AppColors.mist, borderRadius: BorderRadius.circular(12)), child: Text('$number', style: const TextStyle(color: AppColors.forest, fontWeight: FontWeight.w800))),
+                Container(
+                  width: 40,
+                  height: 40,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: AppColors.mist, borderRadius: BorderRadius.circular(12)),
+                  child: Text('$number',
+                      style: const TextStyle(color: AppColors.forest, fontWeight: FontWeight.w800)),
+                ),
                 const SizedBox(width: 15),
-                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(name, style: const TextStyle(color: AppColors.ink, fontWeight: FontWeight.w800, fontSize: 15)), const SizedBox(height: 5), Text('$verses verses', style: const TextStyle(color: AppColors.muted, fontSize: 12))])),
-                Text(arabic, textDirection: TextDirection.rtl, style: const TextStyle(color: AppColors.forest, fontSize: 18, fontWeight: FontWeight.w700)),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(name,
+                        style: const TextStyle(
+                            color: AppColors.ink, fontWeight: FontWeight.w800, fontSize: 15)),
+                    const SizedBox(height: 5),
+                    Text('$verses verses',
+                        style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+                  ]),
+                ),
+                Text(arabic,
+                    textDirection: TextDirection.rtl,
+                    style: const TextStyle(
+                        color: AppColors.forest, fontSize: 18, fontWeight: FontWeight.w700)),
                 const SizedBox(width: 9),
                 const Icon(CupertinoIcons.chevron_right, color: AppColors.muted, size: 16),
               ],
@@ -160,66 +314,154 @@ class QuranSurahTile extends StatelessWidget {
       );
 }
 
-class _QuranFilterPanel extends StatefulWidget {
-  const _QuranFilterPanel();
+/* -------------------------------------------------------------------------- */
+/*                                   Reader                                   */
+/* -------------------------------------------------------------------------- */
 
-  @override
-  State<_QuranFilterPanel> createState() => _QuranFilterPanelState();
-}
+class _ReaderData {
+  const _ReaderData({
+    required this.ayahs,
+    required this.sources,
+    required this.translation,
+    required this.bookmarks,
+  });
 
-class _QuranFilterPanelState extends State<_QuranFilterPanel> {
-  String _view = 'Surahs';
-  String _sort = 'Alphabetical';
-  bool _bookmarksOnly = false;
-
-  @override
-  Widget build(BuildContext context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Qur’an filters', style: TextStyle(color: AppColors.ink, fontSize: 22, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 20),
-              const Text('Browse by', style: TextStyle(color: AppColors.muted, fontSize: 12, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 8),
-              Wrap(spacing: 8, children: ['Surahs', 'Juz', 'Bookmarks'].map((item) => ChoiceChip(label: Text(item), selected: _view == item, onSelected: (_) => setState(() => _view = item), selectedColor: AppColors.mist)).toList()),
-              const SizedBox(height: 16),
-              const Text('Sort by', style: TextStyle(color: AppColors.muted, fontSize: 12, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 8),
-              Wrap(spacing: 8, children: ['Alphabetical', 'Progress'].map((item) => ChoiceChip(label: Text(item), selected: _sort == item, onSelected: (_) => setState(() => _sort = item), selectedColor: AppColors.mist)).toList()),
-              SwitchListTile.adaptive(contentPadding: EdgeInsets.zero, title: const Text('Only show bookmarked', style: TextStyle(color: AppColors.ink, fontWeight: FontWeight.w700)), value: _bookmarksOnly, onChanged: (value) => setState(() => _bookmarksOnly = value), activeColor: AppColors.forest),
-              const SizedBox(height: 4),
-              SizedBox(width: double.infinity, child: FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Apply filters'))),
-            ],
-          ),
-        ),
-      );
+  final List<Ayah> ayahs;
+  final List<TranslationSource> sources;
+  final SurahTranslation? translation;
+  final Set<int> bookmarks;
 }
 
 class QuranReaderPage extends StatefulWidget {
-  final String surahName;
-  final String arabicName;
-  final int initialAyah;
+  const QuranReaderPage({super.key, required this.surah, this.initialAyah = 1});
 
-  const QuranReaderPage({
-    super.key,
-    required this.surahName,
-    required this.arabicName,
-    this.initialAyah = 1,
-  });
+  final Surah surah;
+  final int initialAyah;
 
   @override
   State<QuranReaderPage> createState() => _QuranReaderPageState();
 }
 
 class _QuranReaderPageState extends State<QuranReaderPage> {
+  final _quran = const QuranService();
+  late Future<_ReaderData> _future;
   bool _showTranslation = true;
-  bool _playing = false;
+  Set<int> _bookmarks = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _future = _load(saveProgressOnOpen: true);
+  }
+
+  Future<_ReaderData> _load({bool saveProgressOnOpen = false}) async {
+    final ayahs = await _quran.ayahs(widget.surah.id);
+
+    List<TranslationSource> sources = const [];
+    SurahTranslation? translation;
+    try {
+      sources = await _quran.translationSources();
+      final key = _resolveSourceKey(sources);
+      if (key != null) {
+        QuranPrefs.sourceKey = key;
+        translation = await _quran.surahTranslation(key, widget.surah.id);
+      }
+    } catch (_) {
+      // The Arabic text still renders if translations are unavailable.
+    }
+
+    final bookmarks = <int>{};
+    try {
+      for (final bookmark in await _quran.bookmarks()) {
+        bookmarks.add(bookmark.ayahId);
+      }
+    } catch (_) {}
+
+    if (saveProgressOnOpen && ayahs.isNotEmpty) {
+      final target = ayahs.firstWhere(
+        (ayah) => ayah.ayahNumber == widget.initialAyah,
+        orElse: () => ayahs.first,
+      );
+      _quran
+          .saveProgress(surahId: widget.surah.id, ayahId: target.id, pageNumber: widget.surah.pageNumber)
+          .catchError((Object _) {});
+    }
+
+    _bookmarks = bookmarks;
+    return _ReaderData(ayahs: ayahs, sources: sources, translation: translation, bookmarks: bookmarks);
+  }
+
+  String? _resolveSourceKey(List<TranslationSource> sources) {
+    if (sources.isEmpty) return null;
+    final preferred = QuranPrefs.sourceKey;
+    if (preferred != null && sources.any((source) => source.key == preferred)) {
+      return preferred;
+    }
+    const preferredOrder = ['english_saheeh', 'english_rwwad', 'english_hilali_khan', 'english_yacob'];
+    for (final key in preferredOrder) {
+      if (sources.any((source) => source.key == key)) return key;
+    }
+    final english = sources.where((source) => source.language == 'en' && !source.isTafsir);
+    if (english.isNotEmpty) return english.first.key;
+    return sources.first.key;
+  }
+
+  Future<void> _toggleBookmark(Ayah ayah) async {
+    final saved = _bookmarks.contains(ayah.id);
+    setState(() {
+      if (saved) {
+        _bookmarks.remove(ayah.id);
+      } else {
+        _bookmarks.add(ayah.id);
+      }
+    });
+    try {
+      if (saved) {
+        await _quran.removeBookmark(ayah.id);
+      } else {
+        await _quran.addBookmark(ayah.id);
+      }
+      if (!mounted) return;
+      showSnack(context, saved ? 'Bookmark removed' : 'Ayah bookmarked');
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        if (saved) {
+          _bookmarks.add(ayah.id);
+        } else {
+          _bookmarks.remove(ayah.id);
+        }
+      });
+      showErrorSnack(context, error);
+    }
+  }
+
+  void _onAyahTap(Ayah ayah) {
+    _quran
+        .saveProgress(
+          surahId: widget.surah.id,
+          ayahId: ayah.id,
+          pageNumber: widget.surah.pageNumber,
+        )
+        .catchError((Object _) {});
+  }
+
+  Future<void> _pickSource(List<TranslationSource> sources) async {
+    final selected = await showModalBottomSheet<TranslationSource>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: AppColors.surface,
+      isScrollControlled: true,
+      builder: (_) => _SourcePicker(sources: sources, selectedKey: QuranPrefs.sourceKey),
+    );
+    if (selected == null || !mounted) return;
+    QuranPrefs.sourceKey = selected.key;
+    setState(() => _future = _load());
+  }
 
   @override
   Widget build(BuildContext context) {
+    final surah = widget.surah;
     return Scaffold(
       backgroundColor: const Color(0xFFF7F0DF),
       appBar: AppBar(
@@ -231,130 +473,286 @@ class _QuranReaderPageState extends State<QuranReaderPage> {
         ),
         title: Column(
           children: [
-            Text(widget.surahName, style: const TextStyle(color: AppColors.ink, fontWeight: FontWeight.w800, fontSize: 17)),
-            Text(widget.arabicName, style: const TextStyle(color: AppColors.forest, fontSize: 12)),
+            Text(surah.name,
+                style: const TextStyle(color: AppColors.ink, fontWeight: FontWeight.w800, fontSize: 17)),
+            Text(surah.arabicName, style: const TextStyle(color: AppColors.forest, fontSize: 12)),
           ],
         ),
         centerTitle: true,
         actions: [
           IconButton(
-            onPressed: () {},
-            icon: const Icon(CupertinoIcons.bookmark, color: AppColors.ink),
+            tooltip: 'Translation or tafsir',
+            onPressed: () async {
+              final data = await _future;
+              if (!mounted) return;
+              _pickSource(data.sources);
+            },
+            icon: const Icon(CupertinoIcons.text_bubble, color: AppColors.ink),
           ),
         ],
       ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 13),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text('JUZ 15', style: TextStyle(color: AppColors.muted, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
-                Text('PAGE 293', style: const TextStyle(color: AppColors.muted, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
-              ],
-            ),
-          ),
-          Container(height: 1, color: const Color(0xFFE3D7BF)),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(24, 28, 24, 130),
-              children: [
-                const Text(
-                  'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ',
-                  textDirection: TextDirection.rtl,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: AppColors.deepForest, fontSize: 23, height: 1.7, fontWeight: FontWeight.w700),
+      body: AsyncView<_ReaderData>(
+        key: ValueKey(_future),
+        load: () => _future,
+        loadingLabel: 'Opening Surah ${surah.name}',
+        builder: (context, data, refresh) {
+          final translation = data.translation;
+          return Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 13),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text('SURAH ${surah.number}',
+                        style: const TextStyle(
+                            color: AppColors.muted,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1.2)),
+                    Text(
+                      '${surah.ayahCount} VERSES · PAGE ${surah.pageNumber}',
+                      style: const TextStyle(
+                          color: AppColors.muted,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1.2),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 27),
-                _AyahBlock(
-                  number: widget.initialAyah,
-                  arabic: 'الْحَمْدُ لِلَّهِ الَّذِي أَنْزَلَ عَلَىٰ عَبْدِهِ الْكِتَابَ وَلَمْ يَجْعَلْ لَهُ عِوَجًا',
-                  translation: 'All praise is for Allah Who has revealed the Book to His servant, allowing no crookedness in it.',
-                  highlighted: true,
-                  showTranslation: _showTranslation,
+              ),
+              Container(height: 1, color: const Color(0xFFE3D7BF)),
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(20, 24, 20, 130),
+                  children: [
+                    if (surah.number != 1 && surah.number != 9)
+                      const Padding(
+                        padding: EdgeInsets.only(bottom: 22),
+                        child: Text(
+                          'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ',
+                          textDirection: TextDirection.rtl,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                              color: AppColors.deepForest,
+                              fontSize: 23,
+                              height: 1.7,
+                              fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ...data.ayahs.map((ayah) {
+                      final isInitial = ayah.ayahNumber == widget.initialAyah;
+                      return _AyahBlock(
+                        ayah: ayah,
+                        translation: translation?.translationFor(ayah.ayahNumber),
+                        footnotes: translation?.footnotesFor(ayah.ayahNumber),
+                        highlighted: isInitial,
+                        showTranslation: _showTranslation,
+                        bookmarked: _bookmarks.contains(ayah.id),
+                        onBookmark: () => _toggleBookmark(ayah),
+                        onTap: () => _onAyahTap(ayah),
+                      );
+                    }),
+                    if (translation != null) ...[
+                      const SizedBox(height: 10),
+                      _AttributionCard(source: translation.source),
+                    ] else
+                      const Padding(
+                        padding: EdgeInsets.only(top: 10),
+                        child: EmptyHint(
+                          message: 'Translation unavailable right now. The Arabic text is shown in full.',
+                        ),
+                      ),
+                  ],
                 ),
-                _AyahBlock(
-                  number: widget.initialAyah + 1,
-                  arabic: 'قَيِّمًا لِيُنْذِرَ بَأْسًا شَدِيدًا مِنْ لَدُنْهُ وَيُبَشِّرَ الْمُؤْمِنِينَ',
-                  translation: 'A perfectly straight Book to warn of severe punishment from Him and give good news to the believers.',
-                  showTranslation: _showTranslation,
-                ),
-                _AyahBlock(
-                  number: widget.initialAyah + 2,
-                  arabic: 'الَّذِينَ يَعْمَلُونَ الصَّالِحَاتِ أَنَّ لَهُمْ أَجْرًا حَسَنًا',
-                  translation: 'Those who do good deeds will have an excellent reward.',
-                  showTranslation: _showTranslation,
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-      bottomSheet: _ReaderControls(
-        playing: _playing,
-        showTranslation: _showTranslation,
-        onPlay: () => setState(() => _playing = !_playing),
-        onTranslation: () => setState(() => _showTranslation = !_showTranslation),
+              ),
+              _ReaderControls(
+                showTranslation: _showTranslation,
+                onTranslation: () => setState(() => _showTranslation = !_showTranslation),
+                onRefresh: () => setState(() => _future = _load()),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
 }
 
 class _AyahBlock extends StatelessWidget {
-  final int number;
-  final String arabic;
-  final String translation;
+  const _AyahBlock({
+    required this.ayah,
+    required this.translation,
+    required this.footnotes,
+    required this.highlighted,
+    required this.showTranslation,
+    required this.bookmarked,
+    required this.onBookmark,
+    required this.onTap,
+  });
+
+  final Ayah ayah;
+  final String? translation;
+  final String? footnotes;
   final bool highlighted;
   final bool showTranslation;
+  final bool bookmarked;
+  final VoidCallback onBookmark;
+  final VoidCallback onTap;
 
-  const _AyahBlock({
-    required this.number,
-    required this.arabic,
-    required this.translation,
-    this.highlighted = false,
-    required this.showTranslation,
-  });
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        onTap: onTap,
+        child: Container(
+          margin: const EdgeInsets.only(bottom: 20),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+          decoration: BoxDecoration(
+            color: highlighted ? const Color(0xFFECE5D1) : Colors.transparent,
+            borderRadius: BorderRadius.circular(18),
+            border: highlighted ? Border.all(color: const Color(0xFFD8CBAE)) : null,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                ayah.text,
+                textDirection: TextDirection.rtl,
+                textAlign: TextAlign.right,
+                style: const TextStyle(
+                    color: AppColors.deepForest, fontSize: 26, height: 1.9, fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Container(
+                    width: 28,
+                    height: 28,
+                    alignment: Alignment.center,
+                    decoration: const BoxDecoration(color: AppColors.forest, shape: BoxShape.circle),
+                    child: Text('${ayah.ayahNumber}',
+                        style: const TextStyle(
+                            color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800)),
+                  ),
+                  if (ayah.sajdah) ...[
+                    const SizedBox(width: 8),
+                    const Text('SAJDAH',
+                        style: TextStyle(
+                            color: AppColors.gold, fontSize: 9, fontWeight: FontWeight.w800)),
+                  ],
+                  const Spacer(),
+                  IconButton(
+                    onPressed: onBookmark,
+                    visualDensity: VisualDensity.compact,
+                    tooltip: bookmarked ? 'Remove bookmark' : 'Bookmark this ayah',
+                    icon: Icon(
+                      bookmarked ? CupertinoIcons.bookmark_solid : CupertinoIcons.bookmark,
+                      color: bookmarked ? AppColors.forest : AppColors.muted,
+                      size: 18,
+                    ),
+                  ),
+                ],
+              ),
+              if (showTranslation && translation != null && translation!.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(translation!,
+                    style: const TextStyle(color: AppColors.ink, fontSize: 14, height: 1.55)),
+                if (footnotes != null && footnotes!.trim().isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(footnotes!,
+                      style: const TextStyle(color: AppColors.muted, fontSize: 11, height: 1.45)),
+                ],
+              ],
+            ],
+          ),
+        ),
+      );
+}
+
+class _AttributionCard extends StatelessWidget {
+  const _AttributionCard({required this.source});
+  final TranslationSource source;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.all(15),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.line),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(source.attribution,
+              style: const TextStyle(color: AppColors.muted, fontSize: 11.5, height: 1.45)),
+          if (source.sourceUrl.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            GestureDetector(
+              onTap: () => launchUrl(Uri.parse(source.sourceUrl)),
+              child: Text(source.sourceUrl,
+                  style: const TextStyle(
+                      color: AppColors.forest, fontSize: 11.5, decoration: TextDecoration.underline)),
+            ),
+          ],
+        ]),
+      );
+}
+
+class _SourcePicker extends StatelessWidget {
+  const _SourcePicker({required this.sources, required this.selectedKey});
+
+  final List<TranslationSource> sources;
+  final String? selectedKey;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 22),
-      padding: const EdgeInsets.fromLTRB(16, 17, 16, 16),
-      decoration: BoxDecoration(
-        color: highlighted ? const Color(0xFFECE5D1) : Colors.transparent,
-        borderRadius: BorderRadius.circular(18),
-        border: highlighted ? Border.all(color: const Color(0xFFD8CBAE)) : null,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+    final languages = <String>{for (final source in sources) source.language}.toList();
+    return DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: .8,
+      maxChildSize: .95,
+      builder: (context, controller) => ListView(
+        controller: controller,
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
         children: [
-          Text(
-            arabic,
-            textDirection: TextDirection.rtl,
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: AppColors.deepForest, fontSize: 26, height: 1.9, fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Container(
-                width: 26,
-                height: 26,
-                alignment: Alignment.center,
-                decoration: const BoxDecoration(color: AppColors.forest, shape: BoxShape.circle),
-                child: Text('$number', style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800)),
+          const Text('Translation & tafsir',
+              style: TextStyle(color: AppColors.ink, fontSize: 22, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 6),
+          const Text('Published works are shown verbatim with their source credit.',
+              style: TextStyle(color: AppColors.muted, fontSize: 12)),
+          const SizedBox(height: 14),
+          ...languages.map((language) {
+            final items = sources.where((source) => source.language == language).toList();
+            return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 10, bottom: 6),
+                child: Text(
+                  (_languageNames[language] ?? language).toUpperCase(),
+                  style: const TextStyle(
+                      color: AppColors.forest,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.2),
+                ),
               ),
-              const Spacer(),
-              const Icon(CupertinoIcons.bookmark, color: AppColors.muted, size: 17),
-              const SizedBox(width: 15),
-              const Icon(CupertinoIcons.speaker_2, color: AppColors.muted, size: 18),
-            ],
-          ),
-          if (showTranslation) ...[
-            const SizedBox(height: 13),
-            Text(translation, style: const TextStyle(color: AppColors.muted, fontSize: 13, height: 1.45)),
-          ],
+              ...items.map((source) => ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    onTap: () => Navigator.pop(context, source),
+                    leading: Icon(
+                      source.isTafsir ? CupertinoIcons.book_solid : CupertinoIcons.text_bubble,
+                      color: source.key == selectedKey ? AppColors.forest : AppColors.muted,
+                    ),
+                    title: Text(source.title,
+                        style: const TextStyle(
+                            color: AppColors.ink, fontWeight: FontWeight.w700, fontSize: 13.5)),
+                    subtitle: Text(
+                      '${source.isTafsir ? 'Tafsir' : 'Translation'} · version ${source.version}',
+                      style: const TextStyle(color: AppColors.muted, fontSize: 11.5),
+                    ),
+                    trailing: source.key == selectedKey
+                        ? const Icon(CupertinoIcons.check_mark_circled_solid, color: AppColors.forest)
+                        : null,
+                  )),
+            ]);
+          }),
         ],
       ),
     );
@@ -362,50 +760,55 @@ class _AyahBlock extends StatelessWidget {
 }
 
 class _ReaderControls extends StatelessWidget {
-  final bool playing;
-  final bool showTranslation;
-  final VoidCallback onPlay;
-  final VoidCallback onTranslation;
-
   const _ReaderControls({
-    required this.playing,
     required this.showTranslation,
-    required this.onPlay,
     required this.onTranslation,
+    required this.onRefresh,
   });
 
+  final bool showTranslation;
+  final VoidCallback onTranslation;
+  final VoidCallback onRefresh;
+
   @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: const Color(0xFFFFFCF4),
-      elevation: 12,
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 12, 18, 10),
-          child: Row(
-            children: [
-              IconButton(
-                onPressed: onTranslation,
-                icon: Icon(showTranslation ? CupertinoIcons.text_bubble : CupertinoIcons.text_bubble_fill, color: AppColors.forest),
-                tooltip: 'Toggle translation',
-              ),
-              const SizedBox(width: 5),
-              Expanded(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
-                  child: const LinearProgressIndicator(value: .28, minHeight: 5, color: AppColors.gold, backgroundColor: AppColors.mist),
+  Widget build(BuildContext context) => Material(
+        color: const Color(0xFFFFFCF4),
+        elevation: 12,
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 8, 18, 8),
+            child: Row(
+              children: [
+                IconButton(
+                  onPressed: onTranslation,
+                  icon: Icon(
+                    showTranslation ? CupertinoIcons.text_bubble_fill : CupertinoIcons.text_bubble,
+                    color: AppColors.forest,
+                  ),
+                  tooltip: 'Toggle translation',
                 ),
-              ),
-              const SizedBox(width: 12),
-              IconButton(
-                onPressed: onPlay,
-                icon: Icon(playing ? CupertinoIcons.pause_fill : CupertinoIcons.play_fill, color: AppColors.forest),
-              ),
-            ],
+                const SizedBox(width: 5),
+                Expanded(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: LinearProgressIndicator(
+                      value: showTranslation ? 1 : 0,
+                      minHeight: 5,
+                      color: AppColors.gold,
+                      backgroundColor: AppColors.mist,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                IconButton(
+                  onPressed: () => onRefresh(),
+                  icon: const Icon(CupertinoIcons.refresh, color: AppColors.forest),
+                  tooltip: 'Reload surah',
+                ),
+              ],
+            ),
           ),
         ),
-      ),
-    );
-  }
+      );
 }

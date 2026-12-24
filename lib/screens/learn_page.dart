@@ -1,56 +1,70 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+
 import '../theme/app_colors.dart';
 import '../widgets/content_widgets.dart';
+import 'adhkar_page.dart';
+import 'dua_page.dart';
 import 'hadith_page.dart';
+import 'khatm_page.dart';
+import 'opportunities_page.dart';
+import 'salah_page.dart';
 
+/// The Learn tab. Every card opens a section backed by real content from the
+/// Ilm Nafi API — nothing here is placeholder text.
 class LearnPage extends StatelessWidget {
   const LearnPage({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final topics = [
-      const LearningTopic(
+    final topics = <LearningTopic>[
+      LearningTopic(
         title: 'Hadith',
         arabic: 'الحديث',
-        subtitle: 'Read authentic narrations and explore trusted collections.',
+        subtitle: 'Authentic narrations from Sunnah.com, shown verbatim.',
         icon: CupertinoIcons.book,
         color: AppColors.forest,
+        open: (context) => const HadithPage(),
       ),
-      const LearningTopic(
-        title: 'Arabic',
-        arabic: 'العربية',
-        subtitle: 'Understand the language of the Qur’an and Sunnah.',
-        icon: CupertinoIcons.textformat,
-        color: AppColors.coral,
-      ),
-      const LearningTopic(
-        title: 'Tajweed',
-        arabic: 'التجويد',
-        subtitle: 'Learn the rules that make recitation beautiful.',
-        icon: CupertinoIcons.waveform,
-        color: AppColors.gold,
-      ),
-      const LearningTopic(
-        title: 'Makhraj',
-        arabic: 'مخارج الحروف',
-        subtitle: 'Learn where and how Arabic letters are formed.',
-        icon: CupertinoIcons.mic,
-        color: AppColors.forest,
-      ),
-      const LearningTopic(
-        title: 'Du’a & Adhkar',
-        arabic: 'الأذكار والأدعية',
-        subtitle: 'Daily remembrance for the moments that matter.',
+      LearningTopic(
+        title: 'Adhkar',
+        arabic: 'الأذكار',
+        subtitle: 'Daily remembrance with a completion counter.',
         icon: CupertinoIcons.sun_max,
-        color: AppColors.coral,
+        color: AppColors.gold,
+        open: (context) => const AdhkarPage(),
       ),
-      const LearningTopic(
-        title: 'Islamic Library',
-        arabic: 'المكتبة',
-        subtitle: 'Selected beneficial books and resources.',
+      LearningTopic(
+        title: 'Du\'a',
+        arabic: 'الدعاء',
+        subtitle: 'Sourced supplications for everyday moments.',
+        icon: CupertinoIcons.hand_thumbsup,
+        color: AppColors.coral,
+        open: (context) => const DuaPage(),
+      ),
+      LearningTopic(
+        title: 'Prayer',
+        arabic: 'الصلاة',
+        subtitle: 'Today\'s salah times and Ramadan timings.',
+        icon: CupertinoIcons.clock,
+        color: AppColors.forest,
+        open: (context) => const SalahPage(),
+      ),
+      LearningTopic(
+        title: 'Khatm',
+        arabic: 'الختمة',
+        subtitle: 'A steady plan to complete the Qur\'an.',
         icon: CupertinoIcons.book_fill,
         color: AppColors.gold,
+        open: (context) => const KhatmPage(),
+      ),
+      LearningTopic(
+        title: 'Scholarships',
+        arabic: 'المنح',
+        subtitle: 'Verified study funding from official sources.',
+        icon: CupertinoIcons.briefcase,
+        color: AppColors.coral,
+        open: (context) => const OpportunitiesPage(),
       ),
     ];
 
@@ -68,8 +82,6 @@ class LearnPage extends StatelessWidget {
             style: TextStyle(color: AppColors.muted, fontSize: 15, height: 1.35),
           ),
           const SizedBox(height: 23),
-          const ContinueLearningCard(),
-          const SizedBox(height: 26),
           const ContentSectionHeader(title: 'Explore learning'),
           const SizedBox(height: 12),
           LayoutBuilder(
@@ -89,13 +101,9 @@ class LearnPage extends StatelessWidget {
                   final topic = topics[index];
                   return LearnTopicCard(
                     topic: topic,
-                    onTap: index == 0
-                        ? () => Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => const HadithPage(),
-                              ),
-                            )
-                        : null,
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (context) => topic.open(context)),
+                    ),
                   );
                 },
               );
@@ -113,6 +121,7 @@ class LearningTopic {
   final String subtitle;
   final IconData icon;
   final Color color;
+  final WidgetBuilder open;
 
   const LearningTopic({
     required this.title,
@@ -120,6 +129,7 @@ class LearningTopic {
     required this.subtitle,
     required this.icon,
     required this.color,
+    required this.open,
   });
 }
 
@@ -152,7 +162,7 @@ class LearnTopicCard extends StatelessWidget {
                     width: 44,
                     height: 44,
                     decoration: BoxDecoration(
-                      color: topic.color.withOpacity(.13),
+                      color: topic.color.withValues(alpha: .13),
                       borderRadius: BorderRadius.circular(13),
                     ),
                     child: Icon(topic.icon, color: topic.color),
@@ -198,59 +208,6 @@ class LearnTopicCard extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class ContinueLearningCard extends StatelessWidget {
-  const ContinueLearningCard({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: const Color(0xFFEFF4EC),
-        borderRadius: BorderRadius.circular(22),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 48,
-            height: 52,
-            decoration: BoxDecoration(
-              color: AppColors.forest.withOpacity(.1),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: const Icon(CupertinoIcons.waveform, color: AppColors.forest, size: 25),
-          ),
-          const SizedBox(width: 14),
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'CONTINUE LEARNING',
-                  style: TextStyle(
-                    color: AppColors.forest,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1,
-                  ),
-                ),
-                SizedBox(height: 6),
-                Text(
-                  'Tajweed · Noon Sakinah',
-                  style: TextStyle(color: AppColors.ink, fontWeight: FontWeight.w800),
-                ),
-                SizedBox(height: 4),
-                Text('4 of 8 lessons', style: TextStyle(color: AppColors.muted, fontSize: 12)),
-              ],
-            ),
-          ),
-          const Icon(CupertinoIcons.chevron_right, color: AppColors.forest, size: 18),
-        ],
       ),
     );
   }

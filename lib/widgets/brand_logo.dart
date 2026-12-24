@@ -22,7 +22,7 @@ class BrandMark extends StatelessWidget {
           borderRadius: BorderRadius.circular(size * .31),
           boxShadow: light
               ? null
-              : [BoxShadow(color: AppColors.forest.withOpacity(.18), blurRadius: 14, offset: const Offset(0, 6))],
+              : [BoxShadow(color: AppColors.forest.withValues(alpha: .18), blurRadius: 14, offset: const Offset(0, 6))],
         ),
         child: CustomPaint(painter: _BrandMarkPainter(light ? AppColors.forest : Colors.white)),
       );
