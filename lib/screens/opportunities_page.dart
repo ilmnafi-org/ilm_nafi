@@ -42,7 +42,9 @@ class _OpportunitiesPageState extends State<OpportunitiesPage> {
         limit: 50,
       );
 
-  void _reload() => setState(() => _future = _load());
+  void _reload() => setState(() {
+        _future = _load();
+      });
 
   void _submitSearch(String value) {
     _query = value.trim();
@@ -220,27 +222,47 @@ class _ScholarshipTile extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: AppColors.mist,
-                    borderRadius: BorderRadius.circular(20),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 5,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: AppColors.mist,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            scholarship.hostCountry.toUpperCase(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                color: AppColors.forest, fontSize: 9, fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                        if (daysLeft != null)
+                          Text(
+                            daysLeft <= 7 ? '$daysLeft days left' : 'Closes ${scholarship.deadlineText}',
+                            style: TextStyle(
+                                color: daysLeft <= 7 ? AppColors.coral : AppColors.muted,
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700),
+                          ),
+                      ],
+                    ),
                   ),
-                  child: Text(scholarship.hostCountry.toUpperCase(),
-                      style: const TextStyle(
-                          color: AppColors.forest, fontSize: 9, fontWeight: FontWeight.w800)),
-                ),
-                const SizedBox(width: 8),
-                if (daysLeft != null)
-                  Text(daysLeft <= 7 ? '$daysLeft days left' : 'Closes ${scholarship.deadlineText}',
-                      style: TextStyle(
-                          color: daysLeft <= 7 ? AppColors.coral : AppColors.muted,
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w700)),
-                const Spacer(),
-                const Icon(CupertinoIcons.chevron_right, color: AppColors.muted, size: 16),
-              ]),
+                  const SizedBox(width: 8),
+                  const Padding(
+                    padding: EdgeInsets.only(top: 3),
+                    child: Icon(CupertinoIcons.chevron_right, color: AppColors.muted, size: 16),
+                  ),
+                ],
+              ),
               const SizedBox(height: 10),
               Text(scholarship.title,
                   style: const TextStyle(
@@ -308,7 +330,7 @@ class ScholarshipDetailPage extends StatelessWidget {
                     color: AppColors.ink, fontSize: 24, fontWeight: FontWeight.w800, height: 1.2)),
             const SizedBox(height: 8),
             Text('${scholarship.provider} · ${scholarship.hostCountry}',
-                style: const TextStyle(color: AppColors.muted, fontSize: 13)),
+                style: const TextStyle(color: AppColors.muted, fontSize: 13, height: 1.4)),
             const SizedBox(height: 18),
             _Section(title: 'Funding', body: scholarship.fundingSummary),
             _Section(title: 'About', body: scholarship.description),
@@ -341,14 +363,29 @@ class ScholarshipDetailPage extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text('Verified ${scholarship.verifiedAt}',
                     style: const TextStyle(color: AppColors.muted, fontSize: 11.5)),
+                if (scholarship.officialUrl.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  GestureDetector(
+                    onTap: () => launchUrl(Uri.parse(scholarship.officialUrl)),
+                    child: Text(scholarship.officialUrl,
+                        softWrap: true,
+                        style: const TextStyle(
+                            color: AppColors.forest,
+                            fontSize: 11.5,
+                            height: 1.4,
+                            decoration: TextDecoration.underline)),
+                  ),
+                ],
                 if (scholarship.sourceUrl.isNotEmpty) ...[
                   const SizedBox(height: 6),
                   GestureDetector(
                     onTap: () => launchUrl(Uri.parse(scholarship.sourceUrl)),
                     child: Text(scholarship.sourceUrl,
+                        softWrap: true,
                         style: const TextStyle(
                             color: AppColors.forest,
                             fontSize: 11.5,
+                            height: 1.4,
                             decoration: TextDecoration.underline)),
                   ),
                 ],

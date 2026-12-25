@@ -27,6 +27,10 @@ message}}`, which `lib/core/api_client.dart` unwraps into either data or an
 - A rejected refresh clears the local session and returns the user to sign-in,
   popping any pushed routes so the sign-in screen is visible.
 - Signing out revokes the session server-side and clears the local tokens.
+- The last known profile and settings are cached in secure storage, so relaunching
+  the app opens straight into the signed-in shell (even offline) while `/auth/me`
+  and `/user/settings` refresh in the background. Only a rejected refresh token,
+  an explicit sign-out, or account deletion clears that cache.
 
 ## Screens
 
@@ -37,11 +41,14 @@ message}}`, which `lib/core/api_client.dart` unwraps into either data or an
 - **Qur'an** — 114 surahs from the API, search, continue-reading, reader with
   Arabic (Hafs), QuranEnc translation/tafsir picker (en/ar/fr/yo/ha),
   per-ayah bookmarks, reading progress, source attribution shown with the text.
+  The reader renders a mushaf-style page (bundled Amiri/AmiriQuran fonts, drawn
+  frame and ornaments) and plays ayah-by-ayah recitation with a reciter picker.
 - **Practice** — adhkar today, khatm, prayer times, Ramadan suhoor/iftar.
 - **Learn** — hadith, adhkar, du'a, prayer, khatm, scholarships.
 - **Hadith** — collections → books → paginated narrations → detail, full-text
   search, Sunnah.com source credit.
-- **Adhkar** — categories, dhikr with repeat counters, completion tracking.
+- **Adhkar** — illustrated topic cards, dhikr with repeat counters, completion
+  tracking.
 - **Du'a** — 9 categories / 67 sourced supplications, Arabic + transliteration
   + translation.
 - **Opportunities** — live scholarships with level filters, deadline and
@@ -63,6 +70,27 @@ Published content is displayed verbatim and always credited:
 
 Ilm Nafi never translates, summarises or paraphrases published Islamic text.
 
+## Recitation audio
+
+The API's `/quran/reciters` and `/quran/audio/*` routes currently return empty
+lists, so the reader streams per-ayah recitation from the public everyayah.com
+CDN and shows the reciter and source in the UI:
+
+- Mishary Rashid Alafasy, Abdul Basit, As-Sudais, Al-Minshawi, Al-Husary,
+  Maher Al Muaiqly, Yasir Al-Dosari (all murattal).
+- URLs follow `https://everyayah.com/data/<directory>/<SSS><AAA>.mp3`.
+- When the API catalogue is populated, those entries are used instead (including
+  a custom `audio_base_url`), so no app update is needed to add reciters.
+
+## Typography and licences
+
+- `assets/fonts/Amiri-Regular.ttf` and `assets/fonts/AmiriQuran-Regular.ttf` are
+  used for Arabic text and the mushaf page. Both are licensed under the SIL Open
+  Font License 1.1; the licence files live next to the fonts in `assets/fonts/`.
+- The mushaf frame, ornaments and adhkar topic illustrations are drawn in code
+  (`lib/widgets/mushaf.dart`, `lib/screens/adhkar_page.dart`), so they stay sharp
+  on every screen density and add no image payload.
+
 ## Requirements
 
 - Flutter 3.47+ / Dart 3.13+
@@ -81,10 +109,14 @@ flutter run
 
 ```bash
 flutter analyze     # clean
-flutter test        # auth gate, registration, validation
+flutter test        # auth gate, session persistence, responsive pages, models
 flutter build web   # compiles cleanly
-dart run tool/verify_models.dart   # parses every live content endpoint
 ```
+
+Widget tests use a fake HTTP layer (`test/support/fake_api.dart`) with realistic
+fixtures, so no network access is needed. `test/session_restore_test.dart`
+covers restoring a stored session and cached profile, including offline launch;
+`test/responsive_shell_test.dart` walks every tab and key page at 320dp.
 
 ## Not yet wired (backend gaps, tracked in the API handoff)
 
@@ -94,7 +126,8 @@ dart run tool/verify_models.dart   # parses every live content endpoint
   be registered. Until then prayer/adhkar alerts arrive as in-app notifications
   in the inbox.
 - **AI companion:** no moderated AI endpoint exists yet.
-- **Audio playback:** `quran_reciters`/`quran_audio` are empty server-side;
-  recitation audio should come from the Quran Foundation provider.
+- **Reciter catalogue:** `/quran/reciters` and `/quran/audio/*` are still empty
+  server-side; the app uses the everyayah.com CDN for recitation until they are
+  populated.
 - **Passkeys:** configured for the web origin only; native association is
   outstanding.

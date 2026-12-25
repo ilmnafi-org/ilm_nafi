@@ -62,6 +62,15 @@ class User {
   String get initial =>
       name.trim().isEmpty ? '?' : name.trim().substring(0, 1).toUpperCase();
 
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'email': email,
+        'name': name,
+        'email_verified': emailVerified,
+        'status': status,
+        if (createdAt != null) 'created_at': createdAt!.toIso8601String(),
+      };
+
   factory User.fromJson(dynamic value) {
     final json = asMap(value);
     return User(
@@ -173,6 +182,17 @@ class PrayerSettings {
 
   bool get hasLocation => latitude != 0 || longitude != 0;
 
+  Map<String, dynamic> toJson() => {
+        'latitude': latitude,
+        'longitude': longitude,
+        'method': method,
+        'asr': asr,
+        'highLatitude': highLatitude,
+        'elevation': elevation,
+        'imsakOffset': imsakOffset,
+        'alerts': alerts.toJson(),
+      };
+
   factory PrayerSettings.fromJson(dynamic value) {
     final json = asMap(value);
     return PrayerSettings(
@@ -212,6 +232,12 @@ class UserSettings {
         explicitContentFilter: explicitContentFilter ?? this.explicitContentFilter,
         prayer: prayer ?? this.prayer,
       );
+
+  Map<String, dynamic> toJson() => {
+        if (timezone != null) 'timezone': timezone,
+        'explicit_content_filter': explicitContentFilter,
+        if (prayer != null) 'prayer': prayer!.toJson(),
+      };
 
   factory UserSettings.fromJson(dynamic value) {
     final json = asMap(value);
@@ -379,6 +405,7 @@ class Ayah {
     required this.ayahNumber,
     required this.text,
     required this.juzNumber,
+    this.pageNumber,
     required this.sajdah,
   });
 
@@ -387,6 +414,7 @@ class Ayah {
   final int ayahNumber;
   final String text;
   final int juzNumber;
+  final int? pageNumber;
   final bool sajdah;
 
   factory Ayah.fromJson(dynamic value) {
@@ -397,6 +425,7 @@ class Ayah {
       ayahNumber: asInt(json['ayah_number']),
       text: asString(json['text']) ?? '',
       juzNumber: asInt(json['juz_number']),
+      pageNumber: json['page_number'] == null ? null : asInt(json['page_number']),
       sajdah: asBool(json['sajdah']),
     );
   }
@@ -534,6 +563,39 @@ class QuranBookmark {
   }
 }
 
+/// A Qur'an reciter whose ayah recitations can be streamed.
+///
+/// The API's `/quran/reciters` catalogue is empty today, so the app ships a
+/// curated list backed by the everyayah.com per-ayah CDN. Each reciter resolves
+/// an ayah to `PPPAAA.mp3` (three-digit surah + three-digit ayah).
+class QuranReciter {
+  const QuranReciter({
+    required this.id,
+    required this.name,
+    required this.arabicName,
+    required this.style,
+    this.directory = '',
+    this.baseUrl,
+  });
+
+  final String id;
+  final String name;
+  final String arabicName;
+  final String style;
+  final String directory;
+  final String? baseUrl;
+
+  String ayahUrl(int surah, int ayah) {
+    final s = surah.toString().padLeft(3, '0');
+    final a = ayah.toString().padLeft(3, '0');
+    final base = baseUrl?.trim();
+    if (base != null && base.isNotEmpty) {
+      return '${base.endsWith('/') ? base : '$base/'}$s$a.mp3';
+    }
+    return 'https://everyayah.com/data/$directory/$s$a.mp3';
+  }
+}
+
 class KhatmPortion {
   const KhatmPortion({required this.fromPage, required this.toPage, required this.pages});
 
@@ -572,7 +634,7 @@ class KhatmPlan {
   final int totalPages;
   final double percent;
   final int dayIndex;
-  final KhatmPortion todayPortion;
+  final KhatmPortion? todayPortion;
   final String status;
   final int remainingPages;
 
@@ -586,7 +648,7 @@ class KhatmPlan {
       totalPages: asInt(json['totalPages'], 604),
       percent: asDouble(json['percent']),
       dayIndex: asInt(json['dayIndex']),
-      todayPortion: KhatmPortion.fromJson(json['todayPortion']),
+      todayPortion: json['todayPortion'] == null ? null : KhatmPortion.fromJson(json['todayPortion']),
       status: asString(json['status']) ?? '',
       remainingPages: asInt(json['remainingPages']),
     );

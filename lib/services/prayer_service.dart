@@ -1,6 +1,7 @@
 import '../core/api_client.dart';
-import '../models/models.dart';
+import '../core/api_exception.dart';
 import '../core/session.dart';
+import '../models/models.dart';
 
 /// Prayer times, Ramadan timings and the saved prayer configuration.
 class PrayerService {
@@ -54,28 +55,83 @@ class PrayerService {
     return RamadanTimes.fromJson(data);
   }
 
-  /// Convenience for the home screen: resolved from saved settings when
-  /// available, otherwise from the supplied fallback location.
-  Future<PrayerTimes?> todayOrFallback() async {
+  Future<PrayerTimes> _clientTimes(
+    PrayerSettings prayer,
+    String timezone, {
+    String? date,
+  }) =>
+      times(
+        latitude: prayer.latitude,
+        longitude: prayer.longitude,
+        timezone: timezone,
+        date: date,
+        method: prayer.method,
+        asr: prayer.asr,
+        highLat: prayer.highLatitude,
+        elevation: prayer.elevation,
+        imsakOffset: prayer.imsakOffset,
+      );
+
+  static String _dateFor(DateTime date) =>
+      '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+
+  /// Today's prayer times using the saved settings. Falls back to computing
+  /// them client-side if `/prayer/today` is unavailable, and resolves the next
+  /// prayer to tomorrow's Fajr once today's Isha has passed.
+  Future<PrayerTimes> todayResolved() async {
     final settings = SessionController.instance.settings;
     final prayer = settings.prayer;
+    if (prayer == null || !prayer.hasLocation) {
+      throw const ApiException(
+        statusCode: 400,
+        code: 'PRAYER_SETTINGS_REQUIRED',
+        message: 'Set your location first to see prayer times.',
+      );
+    }
+    final timezone = settings.hasTimezone ? settings.timezone! : 'UTC';
+
+    PrayerTimes result;
     try {
-      if (prayer != null && prayer.hasLocation && settings.hasTimezone) {
-        return await today();
+      if (settings.hasTimezone) {
+        result = await today();
+      } else {
+        result = await _clientTimes(prayer, timezone);
       }
-      if (prayer != null && prayer.hasLocation) {
-        return await times(
-          latitude: prayer.latitude,
-          longitude: prayer.longitude,
-          timezone: settings.timezone ?? 'UTC',
-          method: prayer.method,
-          asr: prayer.asr,
-          highLat: prayer.highLatitude,
+    } on ApiException catch (error) {
+      if (error.isAuthFailure) rethrow;
+      result = await _clientTimes(prayer, timezone);
+    }
+
+    if (result.next != null) return result;
+
+    // After Isha: tomorrow's Fajr is the next prayer.
+    try {
+      final tomorrow = DateTime.now().add(const Duration(days: 1));
+      final nextDay = await _clientTimes(prayer, timezone, date: _dateFor(tomorrow));
+      final next = nextDay.next;
+      if (next != null) {
+        return PrayerTimes(
+          date: result.date,
+          timezone: result.timezone,
+          method: result.method,
+          asr: result.asr,
+          times: result.times,
+          next: next,
         );
       }
     } catch (_) {
+      // Keep today's data if tomorrow cannot be fetched.
+    }
+    return result;
+  }
+
+  /// Convenience for the home screen: returns null when location is not set
+  /// or the network/computation failed, so the card can show a retry state.
+  Future<PrayerTimes?> todayOrFallback() async {
+    try {
+      return await todayResolved();
+    } catch (_) {
       return null;
     }
-    return null;
   }
 }

@@ -53,7 +53,7 @@ class _SalahPageState extends State<SalahPage> {
   }
 
   Future<_SalahData> _load() async {
-    final times = await _prayer.today();
+    final times = await _prayer.todayResolved();
     _remaining = times.next?.inSeconds ?? 0;
 
     RamadanTimes? ramadan;

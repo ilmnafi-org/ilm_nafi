@@ -16,13 +16,25 @@ class KhatmPage extends StatefulWidget {
   State<KhatmPage> createState() => _KhatmPageState();
 }
 
+/// Wrapper so the "no plan yet" (null) result is rendered by the builder
+/// rather than falling into [AsyncView]'s empty state.
+class _KhatmData {
+  const _KhatmData(this.plan);
+
+  final KhatmPlan? plan;
+}
+
 class _KhatmPageState extends State<KhatmPage> {
   final _quran = const QuranService();
-  late Future<KhatmPlan?> _future = _quran.khatm();
+  late Future<_KhatmData> _future = _load();
   int _targetDays = 30;
   bool _busy = false;
 
-  void _reload() => setState(() => _future = _quran.khatm());
+  Future<_KhatmData> _load() async => _KhatmData(await _quran.khatm());
+
+  void _reload() => setState(() {
+        _future = _load();
+      });
 
   Future<void> _create() async {
     setState(() => _busy = true);
@@ -100,22 +112,28 @@ class _KhatmPageState extends State<KhatmPage> {
 
   @override
   Widget build(BuildContext context) => ContentScaffold(
-        child: AsyncView<KhatmPlan?>(
+        child: AsyncView<_KhatmData>(
           key: ValueKey(_future),
           load: () => _future,
           loadingLabel: 'Loading your khatm plan',
-          builder: (context, plan, refresh) => ListView(
+          builder: (context, data, refresh) {
+            final plan = data.plan;
+            return ListView(
             padding: const EdgeInsets.fromLTRB(20, 18, 20, 30),
             children: [
               Row(children: [
                 CircleIconButton(icon: CupertinoIcons.chevron_left, onTap: () => Navigator.pop(context)),
                 const SizedBox(width: 13),
-                const Text('Qur\'an khatm',
-                    style: TextStyle(
-                        color: AppColors.ink,
-                        fontSize: 25,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -.5)),
+                const Expanded(
+                  child: Text('Qur\'an khatm',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          color: AppColors.ink,
+                          fontSize: 25,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -.5)),
+                ),
               ]),
               const SizedBox(height: 8),
               const Text('A steady plan to complete all 604 pages.',
@@ -146,10 +164,10 @@ class _KhatmPageState extends State<KhatmPage> {
                             letterSpacing: 1.1)),
                     const SizedBox(height: 10),
                     Text(
-                      plan.todayPortion.pages == 0
+                      plan.todayPortion == null || plan.todayPortion!.pages == 0
                           ? 'You are finished — may Allah accept it.'
-                          : 'Pages ${plan.todayPortion.fromPage} – ${plan.todayPortion.toPage} '
-                              '(${plan.todayPortion.pages} pages)',
+                          : 'Pages ${plan.todayPortion!.fromPage} – ${plan.todayPortion!.toPage} '
+                              '(${plan.todayPortion!.pages} pages)',
                       style: const TextStyle(
                           color: AppColors.deepForest, fontSize: 16, fontWeight: FontWeight.w800),
                     ),
@@ -176,7 +194,8 @@ class _KhatmPageState extends State<KhatmPage> {
                 ),
               ],
             ],
-          ),
+          );
+          },
         ),
       );
 }
@@ -264,13 +283,25 @@ class _PlanCard extends StatelessWidget {
           ]),
           const SizedBox(height: 16),
           Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            Text('${plan.percent.toStringAsFixed(1)}%',
-                style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w800)),
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text('${plan.percent.toStringAsFixed(1)}%',
+                    maxLines: 1,
+                    style: const TextStyle(
+                        color: Colors.white, fontSize: 32, fontWeight: FontWeight.w800)),
+              ),
+            ),
             const SizedBox(width: 10),
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Text('${plan.completedPages} of ${plan.totalPages} pages',
-                  style: const TextStyle(color: Colors.white70, fontSize: 12)),
+            Flexible(
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text('${plan.completedPages} of ${plan.totalPages} pages',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white70, fontSize: 12)),
+              ),
             ),
           ]),
           const SizedBox(height: 14),

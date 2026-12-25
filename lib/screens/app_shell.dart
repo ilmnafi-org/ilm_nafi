@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
@@ -11,6 +13,7 @@ import '../services/prayer_service.dart';
 import '../services/quran_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/brand_logo.dart';
+import '../widgets/entrance.dart';
 import 'adhkar_page.dart';
 import 'dua_page.dart';
 import 'khatm_page.dart';
@@ -150,11 +153,23 @@ class _HomePage extends StatefulWidget {
 class _HomePageState extends State<_HomePage> {
   final _notifications = const NotificationService();
   late Future<NotificationFeed> _feed = _notifications.inbox(limit: 5);
+  int _refreshTick = 0;
 
   Future<void> _openNotifications() async {
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NotificationsPage()));
     if (!mounted) return;
-    setState(() => _feed = _notifications.inbox(limit: 5));
+    setState(() {
+      _feed = _notifications.inbox(limit: 5);
+    });
+  }
+
+  Future<void> _refresh() async {
+    await SessionController.instance.reloadSettings();
+    if (!mounted) return;
+    setState(() {
+      _feed = _notifications.inbox(limit: 5);
+      _refreshTick++;
+    });
   }
 
   @override
@@ -165,59 +180,88 @@ class _HomePageState extends State<_HomePage> {
             final user = SessionController.instance.user;
             final settings = SessionController.instance.settings;
             final prayer = settings.prayer;
+            final width = MediaQuery.sizeOf(context).width;
+            final gutter = width < 380 ? 16.0 : 20.0;
             final prayerKey = ValueKey(
               '${settings.timezone ?? ''}|${prayer?.latitude}|${prayer?.longitude}|'
-              '${prayer?.method}|${prayer?.asr}|${prayer?.highLatitude}',
+              '${prayer?.method}|${prayer?.asr}|${prayer?.highLatitude}|$_refreshTick',
             );
             return RefreshIndicator(
               color: AppColors.forest,
-              onRefresh: () async {
-                await SessionController.instance.reloadSettings();
-                if (!mounted) return;
-                setState(() {
-                  _feed = _notifications.inbox(limit: 5);
-                });
-              },
+              onRefresh: _refresh,
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 24, 20, 28),
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: EdgeInsets.fromLTRB(gutter, 22, gutter, 28),
                 children: [
-                  Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                    const BrandLogo(compact: true),
-                    FutureBuilder<NotificationFeed>(
-                      future: _feed,
-                      builder: (context, snapshot) => _BellButton(
-                        unread: snapshot.data?.unreadCount ?? 0,
-                        onTap: _openNotifications,
+                  Reveal(
+                    child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                      const BrandLogo(compact: true),
+                      FutureBuilder<NotificationFeed>(
+                        future: _feed,
+                        builder: (context, snapshot) => _BellButton(
+                          unread: snapshot.data?.unreadCount ?? 0,
+                          onTap: _openNotifications,
+                        ),
                       ),
+                    ]),
+                  ),
+                  Reveal(
+                    delay: const Duration(milliseconds: 50),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      const SizedBox(height: 24),
+                      Text('Assalamu alaikum, ${user?.firstName ?? 'friend'}',
+                          style: const TextStyle(color: AppColors.muted, fontSize: 14)),
+                      const SizedBox(height: 5),
+                      const Text('Make today meaningful.',
+                          style: TextStyle(
+                              color: AppColors.ink, fontSize: 28, fontWeight: FontWeight.w800, letterSpacing: -.7)),
+                    ]),
+                  ),
+                  Reveal(
+                    delay: const Duration(milliseconds: 100),
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 20),
+                      child: _HomePrayerCard(key: prayerKey),
                     ),
-                  ]),
-                  const SizedBox(height: 27),
-                  Text('Assalamu alaikum, ${user?.firstName ?? 'friend'}',
-                      style: const TextStyle(color: AppColors.muted, fontSize: 14)),
-                  const SizedBox(height: 5),
-                  const Text('Make today meaningful.',
-                      style: TextStyle(
-                          color: AppColors.ink, fontSize: 28, fontWeight: FontWeight.w800, letterSpacing: -.7)),
-                  const SizedBox(height: 20),
-                  _HomePrayerCard(key: prayerKey),
-                  const SizedBox(height: 22),
-                  const _SectionHeader(title: "Today's practice", action: 'See all'),
-                  const SizedBox(height: 12),
-                  Row(children: [
-                    const Expanded(child: _AdhkarMiniCard()),
-                    const SizedBox(width: 12),
-                    Expanded(child: _KhatmMiniCard()),
-                  ]),
-                  const SizedBox(height: 24),
-                  const _SectionHeader(title: 'Continue reading', action: 'Open Qur\'an'),
-                  const SizedBox(height: 12),
-                  const _ContinueReadingCard(),
-                  const SizedBox(height: 24),
-                  const _ScholarshipsPreview(),
-                  const SizedBox(height: 24),
-                  const _SectionHeader(title: 'A moment of remembrance'),
-                  const SizedBox(height: 12),
-                  const _DuaOfDayCard(),
+                  ),
+                  Reveal(
+                    delay: const Duration(milliseconds: 150),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      const SizedBox(height: 22),
+                      const _SectionHeader(title: "Today's practice", action: 'See all'),
+                      const SizedBox(height: 12),
+                      const Row(children: [
+                        Expanded(child: _AdhkarMiniCard()),
+                        SizedBox(width: 12),
+                        Expanded(child: _KhatmMiniCard()),
+                      ]),
+                    ]),
+                  ),
+                  Reveal(
+                    delay: const Duration(milliseconds: 200),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      const SizedBox(height: 24),
+                      const _SectionHeader(title: 'Continue reading', action: 'Open Qur\'an'),
+                      const SizedBox(height: 12),
+                      const _ContinueReadingCard(),
+                    ]),
+                  ),
+                  Reveal(
+                    delay: const Duration(milliseconds: 250),
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 24),
+                      child: const _ScholarshipsPreview(),
+                    ),
+                  ),
+                  Reveal(
+                    delay: const Duration(milliseconds: 300),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      const SizedBox(height: 24),
+                      const _SectionHeader(title: 'A moment of remembrance'),
+                      const SizedBox(height: 12),
+                      const _DuaOfDayCard(),
+                    ]),
+                  ),
                 ],
               ),
             );
@@ -262,135 +306,457 @@ class _HomePrayerCard extends StatefulWidget {
 }
 
 class _HomePrayerCardState extends State<_HomePrayerCard> {
-  late Future<PrayerTimes?> _future = const PrayerService().todayOrFallback();
+  late Future<PrayerTimes?> _future = _load();
+  Timer? _ticker;
+  int _seconds = 0;
 
   bool get _configured => SessionController.instance.settings.hasPrayerLocation;
+
+  Future<PrayerTimes?> _load() {
+    _seconds = 0;
+    return const PrayerService().todayOrFallback();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      if (!_configured) return;
+      setState(() {
+        _seconds++;
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
+  }
+
+  void _reload() => setState(() {
+        _future = _load();
+      });
 
   Future<void> _openSettings() async {
     final changed = await Navigator.of(context).push<bool>(
       MaterialPageRoute(builder: (_) => const PrayerSettingsPage()),
     );
     if (!mounted) return;
-    if (changed == true) {
-      setState(() => _future = const PrayerService().todayOrFallback());
+    if (changed == true) _reload();
+  }
+
+  Duration _remainingFor(NextPrayer next) {
+    final target = DateTime.tryParse(next.at);
+    if (target != null) {
+      final diff = target.toLocal().difference(DateTime.now());
+      return diff.isNegative ? Duration.zero : diff;
     }
+    final left = next.inSeconds - _seconds;
+    return Duration(seconds: left < 0 ? 0 : left);
   }
 
   @override
   Widget build(BuildContext context) {
-    if (!_configured) {
-      return _CardShell(
-        onTap: _openSettings,
-        child: Row(children: [
-          Container(
-            width: 40,
-            height: 40,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(color: const Color(0xFFFFF0DC), borderRadius: BorderRadius.circular(13)),
-            child: const Icon(CupertinoIcons.location, color: AppColors.coral, size: 20),
-          ),
-          const SizedBox(width: 13),
-          const Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Set your prayer location',
-                  style: TextStyle(color: AppColors.ink, fontSize: 15, fontWeight: FontWeight.w800)),
-              SizedBox(height: 4),
-              Text('Needed for accurate prayer times and alerts',
-                  style: TextStyle(color: AppColors.muted, fontSize: 12)),
-            ]),
-          ),
-          const Icon(CupertinoIcons.chevron_right, color: AppColors.muted, size: 17),
-        ]),
-      );
-    }
+    if (!_configured) return _SetupPrayerCard(onTap: _openSettings);
 
     return FutureBuilder<PrayerTimes?>(
       future: _future,
       builder: (context, snapshot) {
-        final times = snapshot.data;
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return _CardShell(
-            child: const SizedBox(
-              height: 92,
-              child: Center(child: CircularProgressIndicator(color: AppColors.forest)),
+          return const _PrayerCardShell(
+            child: SizedBox(
+              height: 118,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  SizedBox(
+                    width: 24,
+                    height: 24,
+                    child: CircularProgressIndicator(strokeWidth: 2.4, color: AppColors.gold),
+                  ),
+                  SizedBox(height: 12),
+                  Text('Calculating prayer times…',
+                      style: TextStyle(color: Colors.white70, fontSize: 12)),
+                ],
+              ),
             ),
           );
         }
+
+        final times = snapshot.data;
         if (times == null) {
-          return _CardShell(
-            onTap: _openSettings,
-            child: const Row(children: [
-              Icon(CupertinoIcons.exclamationmark_circle, color: AppColors.coral, size: 20),
-              SizedBox(width: 11),
-              Expanded(
-                child: Text('Prayer times are unavailable right now. Tap to check your settings.',
-                    style: TextStyle(color: AppColors.muted, fontSize: 12.5)),
-              ),
-            ]),
-          );
+          return _PrayerErrorCard(onRetry: _reload, onSettings: _openSettings);
         }
+
         final next = times.next;
         final name = next == null ? 'Prayer' : Formats.titleCase(next.name);
-        return _CardShell(
+        final remaining = next == null ? Duration.zero : _remainingFor(next);
+        final nextName = next?.name.toLowerCase();
+
+        return _PrayerCardShell(
           onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SalahPage())),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              Row(children: [
-                Container(
-                  width: 38,
-                  height: 38,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(color: const Color(0xFFFFF0DC), borderRadius: BorderRadius.circular(13)),
-                  child: const Icon(CupertinoIcons.sun_max, color: AppColors.coral, size: 20),
-                ),
-                const SizedBox(width: 11),
-                const Text('Next salah',
-                    style: TextStyle(color: AppColors.ink, fontSize: 16, fontWeight: FontWeight.w800)),
-              ]),
-              const Icon(CupertinoIcons.chevron_right, color: AppColors.muted, size: 17),
-            ]),
-            const SizedBox(height: 16),
-            Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Text(name, style: const TextStyle(color: AppColors.ink, fontSize: 26, fontWeight: FontWeight.w800)),
-              const SizedBox(width: 10),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Text(
-                  next == null ? '' : 'at ${Formats.clock(next.local)}',
-                  style: const TextStyle(color: AppColors.muted, fontSize: 13),
-                ),
-              ),
-            ]),
-            const SizedBox(height: 12),
-            Row(children: [
-              for (final prayer in PrayerTimes.order)
-                if (times.moment(prayer) != null)
-                  Expanded(
-                    child: Column(children: [
-                      Text(Formats.clock(times.moment(prayer)!.local),
-                          style: const TextStyle(
-                              color: AppColors.ink, fontSize: 11.5, fontWeight: FontWeight.w700)),
-                      const SizedBox(height: 2),
-                      Text(Formats.titleCase(prayer).substring(0, 3).toUpperCase(),
-                          style: const TextStyle(
-                              color: AppColors.muted, fontSize: 8.5, fontWeight: FontWeight.w800)),
-                    ]),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 30,
+                    height: 30,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: AppColors.gold.withValues(alpha: .16),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(CupertinoIcons.sun_max_fill, color: AppColors.gold, size: 16),
                   ),
-              ],
-            ),
-          ]),
+                  const SizedBox(width: 9),
+                  const Expanded(
+                    child: Text(
+                      'NEXT SALAH',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: AppColors.gold,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.4,
+                      ),
+                    ),
+                  ),
+                  const Icon(CupertinoIcons.chevron_right, color: Colors.white60, size: 17),
+                ],
+              ),
+              const SizedBox(height: 13),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        name,
+                        maxLines: 1,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 30,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -.6,
+                          height: 1.05,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        next == null ? '—' : 'at ${Formats.clock(next.local)}',
+                        style: const TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w600),
+                      ),
+                      if (next != null) ...[
+                        const SizedBox(height: 5),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: AppColors.gold.withValues(alpha: .16),
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: AppColors.gold.withValues(alpha: .35)),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(CupertinoIcons.time, color: AppColors.gold, size: 11),
+                              const SizedBox(width: 4),
+                              Text(
+                                'in ${Formats.countdown(remaining)}',
+                                style: const TextStyle(
+                                  color: AppColors.gold,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 15),
+              Container(height: 1, color: Colors.white.withValues(alpha: .12)),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  for (final prayer in PrayerTimes.order)
+                    Expanded(
+                      child: _PrayerTimeSlot(
+                        label: Formats.titleCase(prayer),
+                        time: times.moment(prayer) == null ? '—' : Formats.clock(times.moment(prayer)!.local),
+                        highlighted: nextName == prayer,
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
         );
       },
     );
   }
 }
 
-class _AdhkarMiniCard extends StatelessWidget {
+class _PrayerCardShell extends StatelessWidget {
+  const _PrayerCardShell({required this.child, this.onTap});
+
+  final Widget child;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(26),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(26),
+          child: Ink(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(26),
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF175B51), AppColors.deepForest, Color(0xFF0B312D)],
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: AppColors.deepForest.withValues(alpha: .22),
+                  blurRadius: 22,
+                  offset: const Offset(0, 10),
+                ),
+              ],
+            ),
+            child: Stack(
+              children: [
+                Positioned(
+                  right: -34,
+                  top: -46,
+                  child: IgnorePointer(
+                    child: Container(
+                      width: 132,
+                      height: 132,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: RadialGradient(
+                          colors: [
+                            AppColors.gold.withValues(alpha: .17),
+                            AppColors.gold.withValues(alpha: 0),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Padding(padding: const EdgeInsets.fromLTRB(18, 17, 18, 15), child: child),
+              ],
+            ),
+          ),
+        ),
+      );
+}
+
+class _PrayerTimeSlot extends StatelessWidget {
+  const _PrayerTimeSlot({required this.label, required this.time, required this.highlighted});
+
+  final String label;
+  final String time;
+  final bool highlighted;
+
+  @override
+  Widget build(BuildContext context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              time,
+              maxLines: 1,
+              style: TextStyle(
+                color: highlighted ? AppColors.gold : Colors.white,
+                fontSize: 11.5,
+                fontWeight: highlighted ? FontWeight.w800 : FontWeight.w600,
+              ),
+            ),
+          ),
+          const SizedBox(height: 3),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label.toUpperCase(),
+              maxLines: 1,
+              style: TextStyle(
+                color: highlighted ? AppColors.gold : Colors.white60,
+                fontSize: 8.5,
+                fontWeight: FontWeight.w800,
+                letterSpacing: .4,
+              ),
+            ),
+          ),
+          const SizedBox(height: 4),
+          SizedBox(
+            height: 6,
+            child: highlighted
+                ? Container(
+                    width: 6,
+                    height: 6,
+                    decoration: const BoxDecoration(color: AppColors.gold, shape: BoxShape.circle),
+                  )
+                : null,
+          ),
+        ],
+      );
+}
+
+class _SetupPrayerCard extends StatelessWidget {
+  const _SetupPrayerCard({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(24),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(24),
+          onTap: onTap,
+          child: Ink(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(24),
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFFFFF3DF), Color(0xFFFFFEFA)],
+              ),
+              border: Border.all(color: const Color(0xFFF0D8B4)),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(17),
+              child: Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(color: AppColors.coral.withValues(alpha: .14), shape: BoxShape.circle),
+                    child: const Icon(CupertinoIcons.location_solid, color: AppColors.coral, size: 20),
+                  ),
+                  const SizedBox(width: 13),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Set up prayer times',
+                            style: TextStyle(color: AppColors.ink, fontSize: 15, fontWeight: FontWeight.w800)),
+                        SizedBox(height: 4),
+                        Text('Add your location to see the next salah and today\'s times.',
+                            style: TextStyle(color: AppColors.muted, fontSize: 12, height: 1.35)),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    width: 32,
+                    height: 32,
+                    alignment: Alignment.center,
+                    decoration: const BoxDecoration(color: AppColors.forest, shape: BoxShape.circle),
+                    child: const Icon(CupertinoIcons.arrow_right, color: Colors.white, size: 16),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+class _PrayerErrorCard extends StatelessWidget {
+  const _PrayerErrorCard({required this.onRetry, required this.onSettings});
+
+  final VoidCallback onRetry;
+  final VoidCallback onSettings;
+
+  @override
+  Widget build(BuildContext context) => _PrayerCardShell(
+        onTap: onRetry,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 32,
+                  height: 32,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: AppColors.coral.withValues(alpha: .18), shape: BoxShape.circle),
+                  child: const Icon(CupertinoIcons.exclamationmark_circle, color: AppColors.gold, size: 18),
+                ),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Text('Prayer times unavailable',
+                      style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w800)),
+                ),
+                const Icon(CupertinoIcons.refresh, color: Colors.white60, size: 18),
+              ],
+            ),
+            const SizedBox(height: 9),
+            const Text(
+              'We could not calculate today\'s times. Tap to retry or check your saved location.',
+              style: TextStyle(color: Colors.white70, fontSize: 12, height: 1.4),
+            ),
+            const SizedBox(height: 4),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: onSettings,
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.gold,
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  minimumSize: const Size(0, 34),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: const Text('Prayer settings', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+              ),
+            ),
+          ],
+        ),
+      );
+}
+
+class _AdhkarMiniCard extends StatefulWidget {
   const _AdhkarMiniCard();
 
   @override
+  State<_AdhkarMiniCard> createState() => _AdhkarMiniCardState();
+}
+
+class _AdhkarMiniCardState extends State<_AdhkarMiniCard> {
+  late Future<AdhkarToday> _future = const AdhkarService().today();
+
+  Future<void> _open() async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdhkarPage()));
+    if (!mounted) return;
+    setState(() {
+      _future = const AdhkarService().today();
+    });
+  }
+
+  @override
   Widget build(BuildContext context) => FutureBuilder<AdhkarToday>(
-        future: const AdhkarService().today(),
+        future: _future,
         builder: (context, snapshot) {
           final today = snapshot.data;
           final percent = today?.overallPercent ?? 0;
@@ -400,18 +766,33 @@ class _AdhkarMiniCard extends StatelessWidget {
             title: 'Adhkar',
             subtitle: today == null ? 'Checking…' : '$percent% today',
             progress: percent / 100,
-            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdhkarPage())),
+            onTap: _open,
           );
         },
       );
 }
 
-class _KhatmMiniCard extends StatelessWidget {
+class _KhatmMiniCard extends StatefulWidget {
   const _KhatmMiniCard();
 
   @override
+  State<_KhatmMiniCard> createState() => _KhatmMiniCardState();
+}
+
+class _KhatmMiniCardState extends State<_KhatmMiniCard> {
+  late Future<KhatmPlan?> _future = const QuranService().khatm();
+
+  Future<void> _open() async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const KhatmPage()));
+    if (!mounted) return;
+    setState(() {
+      _future = const QuranService().khatm();
+    });
+  }
+
+  @override
   Widget build(BuildContext context) => FutureBuilder<KhatmPlan?>(
-        future: const QuranService().khatm(),
+        future: _future,
         builder: (context, snapshot) {
           final plan = snapshot.data;
           return _MiniCard(
@@ -420,7 +801,7 @@ class _KhatmMiniCard extends StatelessWidget {
             title: 'Khatm',
             subtitle: plan == null ? 'Start a plan' : '${plan.percent.toStringAsFixed(0)}% complete',
             progress: plan == null ? 0 : plan.percent / 100,
-            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const KhatmPage())),
+            onTap: _open,
           );
         },
       );

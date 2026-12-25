@@ -23,7 +23,9 @@ class _NotificationsPageState extends State<NotificationsPage> {
 
   Future<void> _refresh() async {
     final next = _service.inbox();
-    setState(() => _future = next);
+    setState(() {
+      _future = next;
+    });
     try {
       await next;
     } catch (_) {
@@ -44,7 +46,9 @@ class _NotificationsPageState extends State<NotificationsPage> {
 
   Future<void> _open(AppNotification notification) async {
     if (!notification.read) {
-      setState(() => _readLocally.add(notification.id));
+      setState(() {
+        _readLocally.add(notification.id);
+      });
       _service.markRead(notification.id).catchError((Object _) {});
     }
     switch (notification.type) {

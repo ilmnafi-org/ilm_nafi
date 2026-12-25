@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import 'api_config.dart';
@@ -29,6 +30,14 @@ class ApiClient {
   void Function()? onSessionExpired;
 
   Future<AuthTokens?>? _refreshInFlight;
+
+  @visibleForTesting
+  void resetForTesting() {
+    _refreshInFlight = null;
+    onSessionExpired = null;
+    // ignore: invalid_use_of_visible_for_testing_member
+    tokens.resetForTesting();
+  }
 
   Future<dynamic> get(
     String path, {
@@ -78,6 +87,11 @@ class ApiClient {
     if (auth) {
       final access = await tokens.readAccessToken();
       if (access == null || access.isEmpty) {
+        if (tokens.storageFailed) {
+          // The device storage channel failed rather than the session being
+          // missing; treat as a transient error instead of signing out.
+          throw ApiException.network('Your saved session could not be read. Please try again.');
+        }
         onSessionExpired?.call();
         throw const ApiException(
           statusCode: 401,

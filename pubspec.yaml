@@ -41,6 +41,7 @@ dependencies:
   geolocator: ^14.2.0
   intl: ^0.20.3
   url_launcher: ^6.3.3
+  just_audio: ^0.10.6
 
 dev_dependencies:
   flutter_test:
@@ -63,6 +64,14 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  fonts:
+    - family: AmiriQuran
+      fonts:
+        - asset: assets/fonts/AmiriQuran-Regular.ttf
+    - family: Amiri
+      fonts:
+        - asset: assets/fonts/Amiri-Regular.ttf
 
   # To add assets to your application, add an assets section, like this:
   # assets:

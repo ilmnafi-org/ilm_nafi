@@ -85,6 +85,88 @@ class QuranService {
     return asList(data).map((item) => asInt(asMap(item)['id'])).toList();
   }
 
+  /// Curated fallback reciters (everyayah.com). Every directory was verified
+  /// live; names and styles are shown verbatim with the source credited.
+  static const fallbackReciters = <QuranReciter>[
+    QuranReciter(
+      id: 'alafasy',
+      name: 'Mishary Rashid Alafasy',
+      arabicName: 'مشاري راشد العفاسي',
+      style: 'Murattal · 128 kbps',
+      directory: 'Alafasy_128kbps',
+    ),
+    QuranReciter(
+      id: 'abdulbasit',
+      name: 'Abdul Basit Abdul Samad',
+      arabicName: 'عبد الباسط عبد الصمد',
+      style: 'Murattal · 192 kbps',
+      directory: 'Abdul_Basit_Murattal_192kbps',
+    ),
+    QuranReciter(
+      id: 'sudais',
+      name: 'Abdur-Rahman As-Sudais',
+      arabicName: 'عبد الرحمن السديس',
+      style: 'Murattal · 192 kbps',
+      directory: 'Abdurrahmaan_As-Sudais_192kbps',
+    ),
+    QuranReciter(
+      id: 'minshawi',
+      name: 'Muhammad Siddiq Al-Minshawi',
+      arabicName: 'محمد صديق المنشاوي',
+      style: 'Murattal · 128 kbps',
+      directory: 'Minshawy_Murattal_128kbps',
+    ),
+    QuranReciter(
+      id: 'husary',
+      name: 'Mahmoud Khalil Al-Husary',
+      arabicName: 'محمود خليل الحصري',
+      style: 'Murattal · 128 kbps',
+      directory: 'Husary_128kbps',
+    ),
+    QuranReciter(
+      id: 'muaiqly',
+      name: 'Maher Al Muaiqly',
+      arabicName: 'ماهر المعيقلي',
+      style: 'Murattal · 128 kbps',
+      directory: 'MaherAlMuaiqly128kbps',
+    ),
+    QuranReciter(
+      id: 'dosari',
+      name: 'Yasir Al-Dosari',
+      arabicName: 'ياسر الدوسري',
+      style: 'Murattal · 128 kbps',
+      directory: 'Yasser_Ad-Dussary_128kbps',
+    ),
+  ];
+
+  /// Reciters available for ayah-by-ayah recitation. Prefers the API catalogue
+  /// when it is populated, otherwise falls back to [fallbackReciters].
+  Future<List<QuranReciter>> reciters() async {
+    try {
+      final data = await _api.get('/quran/reciters', auth: false);
+      final items = <QuranReciter>[];
+      for (final raw in asList(data)) {
+        final json = asMap(raw);
+        final name = asString(json['name']) ?? '';
+        final base = (asString(json['audio_base_url']) ?? '').trim();
+        final identifier = (asString(json['identifier']) ?? '').trim();
+        if (name.isEmpty || (base.isEmpty && identifier.isEmpty)) continue;
+        items.add(QuranReciter(
+          id: 'api-${asInt(json['id'])}',
+          name: name,
+          arabicName: asString(json['arabic_name']) ?? '',
+          style: asString(json['description']) ?? 'Recitation',
+          directory: identifier,
+          baseUrl: base.isEmpty ? null : base,
+        ));
+      }
+      if (items.isNotEmpty) return items;
+    } catch (_) {
+      // Catalogue unavailable: use the bundled curated list.
+    }
+    return fallbackReciters;
+  }
+
   Future<KhatmPlan?> khatm() async {
     final data = await _api.get('/quran/khatm');
     final plan = asMap(data)['plan'];

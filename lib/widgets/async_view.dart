@@ -39,7 +39,9 @@ class AsyncViewState<T> extends State<AsyncView<T>> {
 
   Future<void> refresh() async {
     final next = widget.load();
-    setState(() => _future = next);
+    setState(() {
+      _future = next;
+    });
     try {
       await next;
     } catch (_) {

@@ -87,15 +87,19 @@ class LearnPage extends StatelessWidget {
           LayoutBuilder(
             builder: (context, constraints) {
               const columns = 2;
+              const spacing = 12.0;
+              final cardWidth = (constraints.maxWidth - spacing * (columns - 1)) / columns;
+              // Fixed row height keeps the caption block intact on narrow
+              // phones instead of relying on an aspect ratio.
               return GridView.builder(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 itemCount: topics.length,
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: columns,
-                  crossAxisSpacing: 12,
-                  mainAxisSpacing: 12,
-                  childAspectRatio: constraints.maxWidth >= 500 ? 1.15 : .9,
+                  crossAxisSpacing: spacing,
+                  mainAxisSpacing: spacing,
+                  mainAxisExtent: cardWidth < 170 ? 196 : cardWidth,
                 ),
                 itemBuilder: (context, index) {
                   final topic = topics[index];
@@ -188,6 +192,8 @@ class LearnTopicCard extends StatelessWidget {
               const SizedBox(height: 4),
               Text(
                 topic.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   color: AppColors.ink,
                   fontWeight: FontWeight.w800,
