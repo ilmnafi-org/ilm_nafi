@@ -576,6 +576,7 @@ class QuranReciter {
     required this.style,
     this.directory = '',
     this.baseUrl,
+    this.apiId,
   });
 
   final String id;
@@ -585,6 +586,11 @@ class QuranReciter {
   final String directory;
   final String? baseUrl;
 
+  /// The API's reciter id used by `GET /quran/audio/surah/{surah}?reciter=`.
+  /// Null for the curated everyayah.json fallbacks.
+  final int? apiId;
+
+  /// Direct everyayah.com ayah URL, used for the curated fallback reciters.
   String ayahUrl(int surah, int ayah) {
     final s = surah.toString().padLeft(3, '0');
     final a = ayah.toString().padLeft(3, '0');
@@ -666,6 +672,7 @@ class HadithCollection {
     required this.titleAr,
     required this.intro,
     required this.totalHadith,
+    this.bookCount = 0,
   });
 
   final String name;
@@ -673,6 +680,7 @@ class HadithCollection {
   final String titleAr;
   final String intro;
   final int totalHadith;
+  final int bookCount;
 
   factory HadithCollection.fromJson(dynamic value) {
     final json = asMap(value);
@@ -682,6 +690,7 @@ class HadithCollection {
       titleAr: asString(json['titleAr']) ?? '',
       intro: asString(json['intro']) ?? '',
       totalHadith: asInt(json['totalHadith']),
+      bookCount: asInt(json['bookCount']),
     );
   }
 }
@@ -692,12 +701,16 @@ class HadithBook {
     required this.nameEn,
     required this.nameAr,
     required this.hadithCount,
+    this.hadithStart = 0,
+    this.hadithEnd = 0,
   });
 
   final String bookNumber;
   final String nameEn;
   final String nameAr;
   final int hadithCount;
+  final int hadithStart;
+  final int hadithEnd;
 
   factory HadithBook.fromJson(dynamic value) {
     final json = asMap(value);
@@ -706,6 +719,8 @@ class HadithBook {
       nameEn: asString(json['nameEn']) ?? '',
       nameAr: asString(json['nameAr']) ?? '',
       hadithCount: asInt(json['hadithCount']),
+      hadithStart: asInt(json['hadithStart']),
+      hadithEnd: asInt(json['hadithEnd']),
     );
   }
 }
@@ -720,6 +735,8 @@ class Hadith {
     required this.chapterTitle,
     required this.arabic,
     required this.english,
+    this.chapterNumber = '',
+    this.grades = const [],
   });
 
   final String id;
@@ -730,6 +747,8 @@ class Hadith {
   final String chapterTitle;
   final String arabic;
   final String english;
+  final String chapterNumber;
+  final List<String> grades;
 
   factory Hadith.fromJson(dynamic value) {
     final json = asMap(value);
@@ -742,7 +761,30 @@ class Hadith {
       chapterTitle: asString(json['chapterTitle']) ?? '',
       arabic: asString(json['arabic']) ?? '',
       english: asString(json['english']) ?? '',
+      chapterNumber: asString(json['chapterNumber']) ?? '',
+      grades: _parseGrades(json['grades']),
     );
+  }
+
+  /// The API returns grades as a list of objects for browse results but as a
+  /// plain string in search results, so accept both shapes.
+  static List<String> _parseGrades(dynamic value) {
+    if (value is String) {
+      return value.trim().isEmpty ? const [] : [value.trim()];
+    }
+    if (value is List) {
+      final grades = <String>[];
+      for (final item in value) {
+        if (item is String && item.trim().isNotEmpty) {
+          grades.add(item.trim());
+        } else if (item is Map) {
+          final grade = asString(item['grade']);
+          if (grade != null && grade.trim().isNotEmpty) grades.add(grade.trim());
+        }
+      }
+      return grades;
+    }
+    return const [];
   }
 }
 
@@ -777,12 +819,16 @@ class AdhkarCategory {
     required this.name,
     required this.arabicName,
     required this.sortOrder,
+    this.description = '',
+    this.icon = '',
   });
 
   final int id;
   final String name;
   final String arabicName;
   final int sortOrder;
+  final String description;
+  final String icon;
 
   factory AdhkarCategory.fromJson(dynamic value) {
     final json = asMap(value);
@@ -791,6 +837,53 @@ class AdhkarCategory {
       name: asString(json['name']) ?? '',
       arabicName: asString(json['arabic_name']) ?? '',
       sortOrder: asInt(json['sort_order']),
+      description: asString(json['description']) ?? '',
+      icon: asString(json['icon']) ?? '',
+    );
+  }
+}
+
+/// A themed collection of adhkar categories (`GET /adhkar/groups`). The API
+/// groups all categories under a handful of everyday themes; the group detail
+/// response includes its [categories].
+class AdhkarGroup {
+  const AdhkarGroup({
+    required this.id,
+    required this.slug,
+    required this.name,
+    required this.arabicName,
+    required this.description,
+    required this.icon,
+    required this.sortOrder,
+    required this.categoryCount,
+    required this.adhkarCount,
+    this.categories = const [],
+  });
+
+  final int id;
+  final String slug;
+  final String name;
+  final String arabicName;
+  final String description;
+  final String icon;
+  final int sortOrder;
+  final int categoryCount;
+  final int adhkarCount;
+  final List<AdhkarCategory> categories;
+
+  factory AdhkarGroup.fromJson(dynamic value) {
+    final json = asMap(value);
+    return AdhkarGroup(
+      id: asInt(json['id']),
+      slug: asString(json['slug']) ?? '',
+      name: asString(json['name']) ?? '',
+      arabicName: asString(json['arabic_name']) ?? '',
+      description: asString(json['description']) ?? '',
+      icon: asString(json['icon']) ?? '',
+      sortOrder: asInt(json['sort_order']),
+      categoryCount: asInt(json['category_count']),
+      adhkarCount: asInt(json['adhkar_count']),
+      categories: asList(json['categories']).map(AdhkarCategory.fromJson).toList(),
     );
   }
 }

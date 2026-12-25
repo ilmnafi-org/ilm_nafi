@@ -11,6 +11,18 @@ class AdhkarService {
     return asList(data).map(AdhkarCategory.fromJson).toList();
   }
 
+  /// Themed groups (e.g. "Prayer", "Travel") that organise every category.
+  Future<List<AdhkarGroup>> groups() async {
+    final data = await _api.get('/adhkar/groups', auth: false);
+    return asList(data).map(AdhkarGroup.fromJson).toList();
+  }
+
+  /// A single group, including its categories.
+  Future<AdhkarGroup> group(String slugOrId) async {
+    final data = await _api.get('/adhkar/groups/$slugOrId', auth: false);
+    return AdhkarGroup.fromJson(data);
+  }
+
   Future<List<Dhikr>> adhkarForCategory(int categoryId) async {
     final data = await _api.get('/adhkar/categories/$categoryId/adhkar', auth: false);
     return asList(data).map(Dhikr.fromJson).toList();

@@ -112,7 +112,6 @@ void main() {
 
     expect(find.text('Reciter'), findsWidgets);
     expect(find.text('Abdul Basit Abdul Samad'), findsOneWidget);
-    expect(find.textContaining('everyayah.com'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 }

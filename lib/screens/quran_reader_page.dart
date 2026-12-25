@@ -651,7 +651,8 @@ class _QuranReaderPageState extends State<QuranReaderPage> {
                                 ListenableBuilder(
                                   listenable: _audio,
                                   builder: (context, _) => Text(
-                                    'Recitation: ${_audio.reciter.name} · audio from everyayah.com',
+                                    'Recitation: ${_audio.reciter.name} · '
+                                    'audio from the Ilm Nafi recitation service',
                                     textAlign: TextAlign.center,
                                     style: const TextStyle(color: AppColors.muted, fontSize: 10.5, height: 1.45),
                                   ),
@@ -1155,7 +1156,8 @@ class _ReciterPicker extends StatelessWidget {
             }),
             const SizedBox(height: 12),
             const Text(
-              'Ayah recitations are streamed from the everyayah.com CDN.',
+              'Ayah recitations stream from the Ilm Nafi audio service, with the '
+              'everyayah.com CDN as the fallback catalogue.',
               style: TextStyle(color: AppColors.muted, fontSize: 10.5, height: 1.45),
             ),
           ],

@@ -45,10 +45,12 @@ message}}`, which `lib/core/api_client.dart` unwraps into either data or an
   frame and ornaments) and plays ayah-by-ayah recitation with a reciter picker.
 - **Practice** — adhkar today, khatm, prayer times, Ramadan suhoor/iftar.
 - **Learn** — hadith, adhkar, du'a, prayer, khatm, scholarships.
-- **Hadith** — collections → books → paginated narrations → detail, full-text
-  search, Sunnah.com source credit.
-- **Adhkar** — illustrated topic cards, dhikr with repeat counters, completion
-  tracking.
+- **Hadith** — collections → books → server-paginated narrations → detail,
+  full-text search, Sunnah.com source credit. Narration lists page 10 at a time
+  with prev/next, a "page x of y" indicator and a jump-to-page picker.
+- **Adhkar** — themed groups from `/adhkar/groups` (Prayer, Sleep & Waking,
+  Travel, …) → the categories inside each group → dhikr with repeat counters
+  and completion tracking.
 - **Du'a** — 9 categories / 67 sourced supplications, Arabic + transliteration
   + translation.
 - **Opportunities** — live scholarships with level filters, deadline and
@@ -72,15 +74,17 @@ Ilm Nafi never translates, summarises or paraphrases published Islamic text.
 
 ## Recitation audio
 
-The API's `/quran/reciters` and `/quran/audio/*` routes currently return empty
-lists, so the reader streams per-ayah recitation from the public everyayah.com
-CDN and shows the reciter and source in the UI:
+The reciter catalogue comes from `GET /quran/reciters`. Each entry carries the
+API reciter id, so per-ayah audio is resolved from
+`GET /quran/audio/surah/{surah}?reciter={id}` (Quran Foundation URLs) and cached
+for the session. The reader prefetches the surah's audio index as soon as it
+opens, plays ayah by ayah and advances automatically.
 
-- Mishary Rashid Alafasy, Abdul Basit, As-Sudais, Al-Minshawi, Al-Husary,
-  Maher Al Muaiqly, Yasir Al-Dosari (all murattal).
-- URLs follow `https://everyayah.com/data/<directory>/<SSS><AAA>.mp3`.
-- When the API catalogue is populated, those entries are used instead (including
-  a custom `audio_base_url`), so no app update is needed to add reciters.
+If the API catalogue is ever empty or unreachable, the app falls back to a
+curated everyayah.com list (Alafasy, Abdul Basit, As-Sudais, Al-Minshawi,
+Al-Husary, Maher Al Muaiqly, Yasir Al-Dosari) using
+`https://everyayah.com/data/<directory>/<SSS><AAA>.mp3`, so listening keeps
+working without an app update.
 
 ## Typography and licences
 
@@ -126,8 +130,5 @@ covers restoring a stored session and cached profile, including offline launch;
   be registered. Until then prayer/adhkar alerts arrive as in-app notifications
   in the inbox.
 - **AI companion:** no moderated AI endpoint exists yet.
-- **Reciter catalogue:** `/quran/reciters` and `/quran/audio/*` are still empty
-  server-side; the app uses the everyayah.com CDN for recitation until they are
-  populated.
 - **Passkeys:** configured for the web origin only; native association is
   outstanding.

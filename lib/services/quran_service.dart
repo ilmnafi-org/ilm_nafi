@@ -148,16 +148,18 @@ class QuranService {
       for (final raw in asList(data)) {
         final json = asMap(raw);
         final name = asString(json['name']) ?? '';
-        final base = (asString(json['audio_base_url']) ?? '').trim();
         final identifier = (asString(json['identifier']) ?? '').trim();
-        if (name.isEmpty || (base.isEmpty && identifier.isEmpty)) continue;
+        final apiId = asInt(json['reciter_id'], asInt(json['id']));
+        if (name.isEmpty || apiId == 0) continue;
         items.add(QuranReciter(
-          id: 'api-${asInt(json['id'])}',
+          id: 'api-$apiId',
           name: name,
           arabicName: asString(json['arabic_name']) ?? '',
-          style: asString(json['description']) ?? 'Recitation',
+          style: asString(json['style']) ??
+              asString(json['description']) ??
+              'Recitation',
           directory: identifier,
-          baseUrl: base.isEmpty ? null : base,
+          apiId: apiId,
         ));
       }
       if (items.isNotEmpty) return items;
@@ -165,6 +167,26 @@ class QuranService {
       // Catalogue unavailable: use the bundled curated list.
     }
     return fallbackReciters;
+  }
+
+  /// Per-ayah audio URLs for one reciter and surah, as served by the API
+  /// (Quran Foundation). Keyed by ayah number.
+  Future<Map<int, String>> surahAudio(int surahId, int reciterId) async {
+    final data = await _api.get(
+      '/quran/audio/surah/$surahId',
+      query: {'reciter': reciterId},
+      auth: false,
+    );
+    final urls = <int, String>{};
+    for (final raw in asList(data)) {
+      final json = asMap(raw);
+      final ayah = asInt(json['ayah_number']);
+      final url = asString(json['audio_url']);
+      if (ayah > 0 && url != null && url.trim().isNotEmpty) {
+        urls[ayah] = url.trim();
+      }
+    }
+    return urls;
   }
 
   Future<KhatmPlan?> khatm() async {

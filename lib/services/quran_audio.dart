@@ -28,6 +28,9 @@ class QuranAudioController extends ChangeNotifier {
   bool _disposed = false;
   String? _error;
 
+  /// API-provided ayah audio per `surah/reciter`, cached for the session.
+  final Map<String, Future<Map<int, String>>> _audioMaps = {};
+
   List<QuranReciter> get reciters => _reciters;
   QuranReciter get reciter => _reciter;
   Stream<Duration> get positionStream => _player.positionStream;
@@ -83,6 +86,43 @@ class QuranAudioController extends ChangeNotifier {
       _error = null;
       unawaited(_player.stop().catchError((Object _) {}));
     }
+    _warmAudio(_reciter);
+  }
+
+  String _audioKey(QuranReciter reciter) => '$_surahNumber/${reciter.apiId ?? reciter.id}';
+
+  /// Starts loading the API audio index for the current surah/reciter in the
+  /// background so the first tap plays immediately.
+  void _warmAudio(QuranReciter reciter) {
+    final apiId = reciter.apiId;
+    if (_disposed || apiId == null || _surahNumber == 0 || _ayahs.isEmpty) return;
+    _audioMaps.putIfAbsent(
+      _audioKey(reciter),
+      () => QuranService().surahAudio(_surahNumber, apiId),
+    );
+  }
+
+  /// Resolves the playable URL for one ayah. API reciters use the Quran
+  /// Foundation audio index; the curated fallbacks use everyayah.com directly.
+  Future<String> _urlFor(QuranReciter reciter, Ayah ayah) async {
+    final apiId = reciter.apiId;
+    if (apiId == null) return reciter.ayahUrl(_surahNumber, ayah.ayahNumber);
+    final key = _audioKey(reciter);
+    final future = _audioMaps.putIfAbsent(
+      key,
+      () => QuranService().surahAudio(_surahNumber, apiId),
+    );
+    try {
+      final urls = await future;
+      final url = urls[ayah.ayahNumber];
+      if (url == null) {
+        throw StateError('No audio for ayah ${ayah.ayahNumber}');
+      }
+      return url;
+    } catch (_) {
+      _audioMaps.remove(key);
+      rethrow;
+    }
   }
 
   void _onPlayerState(PlayerState state) {
@@ -111,13 +151,14 @@ class QuranAudioController extends ChangeNotifier {
     if (_disposed || index < 0 || index >= _ayahs.length) return;
     final serial = ++_requestSerial;
     final ayah = _ayahs[index];
-    final url = _reciter.ayahUrl(_surahNumber, ayah.ayahNumber);
     _index = index;
     _intendPlay = true;
     _loading = true;
     _error = null;
     notifyListeners();
     try {
+      final url = await _urlFor(_reciter, ayah);
+      if (_disposed || serial != _requestSerial) return;
       await _player.setAudioSource(AudioSource.uri(Uri.parse(url)));
       if (_disposed || serial != _requestSerial) return;
       _loading = false;
@@ -183,6 +224,7 @@ class QuranAudioController extends ChangeNotifier {
     if (_disposed || value.id == _reciter.id) return;
     _reciter = value;
     _error = null;
+    _warmAudio(value);
     if (hasCurrent) {
       await playAyah(_index);
     } else {

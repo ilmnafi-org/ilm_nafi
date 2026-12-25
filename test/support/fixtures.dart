@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'fake_api.dart';
 
@@ -208,6 +209,64 @@ const adhkarTodayJson = <String, dynamic>{
   'overall_percent': 33,
 };
 
+/// `GET /adhkar/groups` — the themed index the app now renders.
+const adhkarGroupsJson = <Map<String, dynamic>>[
+  {
+    'id': 1,
+    'slug': 'morning-evening',
+    'name': 'Morning & Evening',
+    'arabic_name': 'أذكار الصباح والمساء',
+    'description': 'Morning and evening remembrances.',
+    'icon': 'wb_sunny',
+    'sort_order': 1,
+    'category_count': 1,
+    'adhkar_count': 24,
+  },
+  {
+    'id': 2,
+    'slug': 'sleep',
+    'name': 'Sleep & Waking',
+    'arabic_name': 'النوم والاستيقاظ',
+    'description': 'Waking, sleeping and nighttime remembrances.',
+    'icon': 'bedtime',
+    'sort_order': 2,
+    'category_count': 1,
+    'adhkar_count': 2,
+  },
+  {
+    'id': 3,
+    'slug': 'prayer',
+    'name': 'Prayer',
+    'arabic_name': 'الصلاة',
+    'description': 'Adhkar around the five daily prayers.',
+    'icon': 'mosque',
+    'sort_order': 3,
+    'category_count': 1,
+    'adhkar_count': 1,
+  },
+];
+
+const adhkarMorningCategoriesJson = <Map<String, dynamic>>[
+  {
+    'id': 1,
+    'name': 'Morning remembrance',
+    'arabic_name': 'أذكار الصباح',
+    'description': 'Recited after Fajr until sunrise.',
+    'icon': 'wb_sunny',
+    'sort_order': 1,
+    'is_active': 1,
+  },
+  {
+    'id': 2,
+    'name': 'Words of remembrance for morning and evening',
+    'arabic_name': 'أذكار الصباح والمساء',
+    'description': null,
+    'icon': null,
+    'sort_order': 2,
+    'is_active': 1,
+  },
+];
+
 /// A handler that serves realistic data for every screen in the app.
 FakeHandler defaultFakeHandler({
   bool signedIn = true,
@@ -231,11 +290,21 @@ FakeHandler defaultFakeHandler({
       if (path.startsWith('/notifications/')) return {'ok': true};
       if (path == '/auth/logout') return {'ok': true};
       if (path == '/adhkar/progress/today') return adhkarTodayJson;
+      if (path == '/adhkar/groups') return adhkarGroupsJson;
+      if (path == '/adhkar/groups/1' || path == '/adhkar/groups/morning-evening') {
+        return {
+          ...adhkarGroupsJson.first,
+          'categories': adhkarMorningCategoriesJson,
+        };
+      }
+      if (path.startsWith('/adhkar/groups/')) {
+        return {
+          ...adhkarGroupsJson.first,
+          'categories': adhkarMorningCategoriesJson,
+        };
+      }
       if (path == '/adhkar/categories') {
-        return [
-          {'id': 1, 'name': 'Morning & Evening', 'arabic_name': 'أذكار الصباح والمساء', 'sort_order': 1},
-          {'id': 2, 'name': 'After salah', 'arabic_name': 'أذكار بعد الصلاة', 'sort_order': 2},
-        ];
+        return adhkarMorningCategoriesJson;
       }
       if (path == '/adhkar/categories/1/adhkar') {
         return [
@@ -345,49 +414,54 @@ FakeHandler defaultFakeHandler({
         return [
           {
             'name': 'bukhari',
-            'title_en': 'Sahih al-Bukhari',
-            'title_ar': 'صحيح البخاري',
+            'titleEn': 'Sahih al-Bukhari',
+            'titleAr': 'صحيح البخاري',
             'intro': 'The most authentic collection.',
-            'total_hadith': 7563,
+            'totalHadith': 7291,
+            'bookCount': 97,
           },
           {
             'name': 'muslim',
-            'title_en': 'Sahih Muslim',
-            'title_ar': 'صحيح مسلم',
+            'titleEn': 'Sahih Muslim',
+            'titleAr': 'صحيح مسلم',
             'intro': 'Second most authentic collection.',
-            'total_hadith': 7500,
+            'totalHadith': 7470,
+            'bookCount': 57,
           },
         ];
       }
       if (path.contains('/hadiths')) {
+        // A book of 25 narrations so the pager has several pages.
+        final page = int.tryParse(request.query['page'] ?? '1') ?? 1;
+        final limit = int.tryParse(request.query['limit'] ?? '20') ?? 20;
+        const total = 25;
+        final start = (page - 1) * limit + 1;
+        final end = math.min(start + limit - 1, total);
         return {
+          'collection': 'bukhari',
+          'bookNumber': '1',
+          'chapter': null,
+          'total': total,
+          'page': page,
+          'limit': limit,
           'data': [
-            {
-              'id': 'bukhari-1',
-              'collection': 'bukhari',
-              'bookNumber': '1',
-              'hadithNumber': '1',
-              'reference': 'Sahih al-Bukhari 1',
-              'chapterTitle': 'How the Divine Revelation started',
-              'arabic': 'إِنَّمَا الْأَعْمَالُ بِالنِّيَّاتِ، وَإِنَّمَا لِكُلِّ امْرِئٍ مَا نَوَى',
-              'english':
-                  'The reward of deeds depends upon the intentions and every person will get the reward according to what he has intended.',
-            },
-            {
-              'id': 'bukhari-2',
-              'collection': 'bukhari',
-              'bookNumber': '1',
-              'hadithNumber': '2',
-              'reference': 'Sahih al-Bukhari 2',
-              'chapterTitle': 'How the Divine Revelation started',
-              'arabic': 'كَانَ النَّبِيُّ صَلَّى اللَّهُ عَلَيْهِ وَسَلَّمَ يَخْلُو بِغَارِ حِرَاءٍ',
-              'english':
-                  'The Prophet (peace be upon him) used to seclude himself in the cave of Hira where he would worship during the nights.',
-            },
+            for (var number = start; number <= end; number++)
+              {
+                'id': 'bukhari:1:$number',
+                'collection': 'bukhari',
+                'bookNumber': '1',
+                'hadithNumber': '$number',
+                'reference': 'Sahih al-Bukhari $number',
+                'chapterNumber': '${(number / 5).ceil()}',
+                'chapterTitle': 'How the Divine Revelation started',
+                'arabic': 'إِنَّمَا الْأَعْمَالُ بِالنِّيَّاتِ، وَإِنَّمَا لِكُلِّ امْرِئٍ مَا نَوَى',
+                'english':
+                    'The reward of deeds depends upon the intentions and every person will get the reward according to what he has intended.',
+                'grades': [
+                  {'graded_by': null, 'grade': 'Sahih'},
+                ],
+              },
           ],
-          'total': 2,
-          'page': 1,
-          'limit': 20,
         };
       }
       if (path == '/hadith/search') {
@@ -407,24 +481,34 @@ FakeHandler defaultFakeHandler({
         };
       }
       if (path.contains('/books')) {
+        final page = int.tryParse(request.query['page'] ?? '1') ?? 1;
+        final limit = int.tryParse(request.query['limit'] ?? '50') ?? 50;
+        final all = [
+          {
+            'bookNumber': '1',
+            'nameEn': 'Revelation',
+            'nameAr': 'كتاب بدء الوحي',
+            'hadithStart': 1,
+            'hadithEnd': 7,
+            'hadithCount': 7,
+          },
+          {
+            'bookNumber': '2',
+            'nameEn': 'Belief',
+            'nameAr': 'كتاب الإيمان',
+            'hadithStart': 8,
+            'hadithEnd': 58,
+            'hadithCount': 51,
+          },
+        ];
+        final start = math.min((page - 1) * limit, all.length);
+        final end = math.min(start + limit, all.length);
         return {
-          'data': [
-            {
-              'bookNumber': '1',
-              'nameEn': 'Revelation',
-              'nameAr': 'كتاب بدء الوحي',
-              'hadithCount': 7,
-            },
-            {
-              'bookNumber': '2',
-              'nameEn': 'Belief',
-              'nameAr': 'كتاب الإيمان',
-              'hadithCount': 51,
-            },
-          ],
-          'total': 2,
-          'page': 1,
-          'limit': 50,
+          'collection': 'bukhari',
+          'total': all.length,
+          'page': page,
+          'limit': limit,
+          'data': all.sublist(start, end),
         };
       }
       if (path.startsWith('/hadith/')) {
