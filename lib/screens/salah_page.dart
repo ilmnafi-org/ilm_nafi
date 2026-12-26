@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -10,6 +11,7 @@ import '../services/prayer_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/async_view.dart';
 import '../widgets/content_widgets.dart';
+import 'adhkar_page.dart';
 import 'prayer_settings_page.dart';
 
 class _SalahData {
@@ -19,7 +21,8 @@ class _SalahData {
   final RamadanTimes? ramadan;
 }
 
-/// Today's prayer times, the next prayer countdown and Ramadan suhoor/iftar.
+/// Today's prayer times, the next prayer countdown, Qibla direction, Ramadan
+/// suhoor/iftar and the full daily schedule.
 class SalahPage extends StatefulWidget {
   const SalahPage({super.key});
 
@@ -114,11 +117,14 @@ class _SalahPageState extends State<SalahPage> {
                 builder: (context, data, refresh) {
                   final times = data.times;
                   final next = times.next;
+                  final settings = SessionController.instance.settings;
+                  final prayer = settings.prayer;
+                  final nextIndex = next == null ? -1 : PrayerTimes.order.indexOf(next.name.toLowerCase());
                   return RefreshIndicator(
                     color: AppColors.forest,
                     onRefresh: refresh,
                     child: ListView(
-                      padding: const EdgeInsets.fromLTRB(20, 7, 20, 30),
+                      padding: const EdgeInsets.fromLTRB(20, 7, 20, 32),
                       children: [
                         Text(
                           'TODAY · ${Formats.dayLabel(DateTime.now()).toUpperCase()}',
@@ -137,30 +143,58 @@ class _SalahPageState extends State<SalahPage> {
                                 letterSpacing: -.7)),
                         const SizedBox(height: 20),
                         _NextPrayerCard(next: next, remaining: _remaining, timezone: times.timezone),
+                        const SizedBox(height: 14),
+                        if (prayer != null && prayer.hasLocation)
+                          _QiblaCard(latitude: prayer.latitude, longitude: prayer.longitude),
                         if (data.ramadan != null) ...[
-                          const SizedBox(height: 16),
+                          const SizedBox(height: 14),
                           _RamadanCard(data: data.ramadan!),
                         ],
-                        const SizedBox(height: 20),
-                        const ContentSectionHeader(title: "Today's prayers"),
+                        const SizedBox(height: 22),
+                        Row(children: [
+                          const Expanded(
+                            child: ContentSectionHeader(title: "Today's schedule"),
+                          ),
+                          Text('${PrayerTimes.order.length} prayers',
+                              style: const TextStyle(
+                                  color: AppColors.forest, fontSize: 11, fontWeight: FontWeight.w800)),
+                        ]),
                         const SizedBox(height: 10),
-                        ...PrayerTimes.order.map((name) {
-                          final moment = times.moment(name);
-                          final isNext = next?.name.toLowerCase() == name;
-                          return _PrayerRow(
-                            name: Formats.titleCase(name),
-                            time: moment == null ? '—' : Formats.clock(moment.local),
-                            highlighted: isNext,
-                          );
-                        }),
-                        const SizedBox(height: 16),
-                        _InfoRow(label: 'Method', value: times.method),
-                        _InfoRow(
-                          label: 'Asr',
-                          value: times.asr == 'hanafi' ? 'Hanafi' : 'Standard',
+                        _ScheduleTimeline(
+                          times: times,
+                          next: next,
+                          nextIndex: nextIndex,
                         ),
-                        _InfoRow(label: 'Timezone', value: times.timezone),
-                        const SizedBox(height: 18),
+                        const SizedBox(height: 20),
+                        const ContentSectionHeader(title: 'Prayer setup'),
+                        const SizedBox(height: 10),
+                        _InfoCard(children: [
+                          _InfoRow(label: 'Method', value: times.method),
+                          _InfoRow(
+                            label: 'Asr school',
+                            value: times.asr == 'hanafi' ? 'Hanafi' : 'Standard',
+                          ),
+                          _InfoRow(
+                            label: 'High latitude',
+                            value: prayer == null ? '—' : Formats.titleCase(prayer.highLatitude),
+                          ),
+                          _InfoRow(label: 'Timezone', value: times.timezone),
+                          _InfoRow(
+                            label: 'Adhan alerts',
+                            value: prayer == null
+                                ? 'Not set'
+                                : prayer.alerts.enabled
+                                    ? 'On · ${prayer.alerts.beforeMinutes} min before'
+                                    : 'Off',
+                          ),
+                        ]),
+                        const SizedBox(height: 14),
+                        _PostSalahCard(
+                          onOpen: () => Navigator.of(context).push(
+                            MaterialPageRoute(builder: (_) => const AdhkarPage()),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
                         const Text(
                           'Times are calculated by the Ilm Nafi API for your saved location. '
                           'For alerts to reach you in the background, notification permissions must '
@@ -223,36 +257,87 @@ class _NextPrayerCard extends StatelessWidget {
     final progress = total <= 0 ? 0.0 : (1 - (remaining / total)).clamp(0.0, 1.0);
 
     return Container(
-      padding: const EdgeInsets.all(19),
+      padding: const EdgeInsets.fromLTRB(19, 18, 19, 18),
       decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: AppColors.line)),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          Row(children: [
-            Container(
-              width: 38,
-              height: 38,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(color: const Color(0xFFFFF0DC), borderRadius: BorderRadius.circular(13)),
-              child: const Icon(CupertinoIcons.sun_max, color: AppColors.coral, size: 20),
-            ),
-            const SizedBox(width: 11),
-            const Text('Next prayer',
-                style: TextStyle(color: AppColors.ink, fontSize: 16, fontWeight: FontWeight.w800)),
-          ]),
-          Text(timezone, style: const TextStyle(color: AppColors.muted, fontSize: 11)),
-        ]),
-        const SizedBox(height: 18),
-        Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          Text(name, style: const TextStyle(color: AppColors.ink, fontSize: 28, fontWeight: FontWeight.w800)),
-          const SizedBox(width: 10),
-          Padding(
-            padding: const EdgeInsets.only(bottom: 4),
-            child: Text('in ${Formats.countdown(Duration(seconds: remaining))}',
-                style: const TextStyle(color: AppColors.muted, fontSize: 13)),
+        borderRadius: BorderRadius.circular(26),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF175B51), AppColors.deepForest, Color(0xFF0B312D)],
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.deepForest.withValues(alpha: .22),
+            blurRadius: 22,
+            offset: const Offset(0, 10),
           ),
+        ],
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Container(
+            width: 34,
+            height: 34,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: AppColors.gold.withValues(alpha: .18),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(CupertinoIcons.sun_max_fill, color: AppColors.gold, size: 17),
+          ),
+          const SizedBox(width: 9),
+          const Expanded(
+            child: Text('NEXT PRAYER',
+                style: TextStyle(
+                    color: AppColors.gold,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.4)),
+          ),
+          Flexible(
+            child: Text(timezone,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white60, fontSize: 10.5)),
+          ),
+        ]),
+        const SizedBox(height: 13),
+        Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Expanded(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(name,
+                  maxLines: 1,
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 30,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -.6,
+                      height: 1.05)),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Text('at $local',
+                style: const TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 5),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+              decoration: BoxDecoration(
+                color: AppColors.gold.withValues(alpha: .16),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: AppColors.gold.withValues(alpha: .35)),
+              ),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(CupertinoIcons.time, color: AppColors.gold, size: 11),
+                const SizedBox(width: 4),
+                Text('in ${Formats.countdown(Duration(seconds: remaining))}',
+                    style: const TextStyle(
+                        color: AppColors.gold, fontSize: 11, fontWeight: FontWeight.w800)),
+              ]),
+            ),
+          ]),
         ]),
         const SizedBox(height: 15),
         ClipRRect(
@@ -260,56 +345,305 @@ class _NextPrayerCard extends StatelessWidget {
           child: LinearProgressIndicator(
             value: progress.toDouble(),
             minHeight: 5,
-            backgroundColor: const Color(0xFFF1E9DF),
-            color: AppColors.coral,
+            backgroundColor: Colors.white.withValues(alpha: .14),
+            color: AppColors.gold,
           ),
         ),
-        const SizedBox(height: 8),
-        Text('Adhan at $local', style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+        const SizedBox(height: 10),
+        Row(children: [
+          const Icon(CupertinoIcons.speaker_2, color: Colors.white60, size: 13),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text('Adhan at $local',
+                style: const TextStyle(color: Colors.white70, fontSize: 12)),
+          ),
+        ]),
       ]),
     );
   }
 }
 
+class _QiblaCard extends StatelessWidget {
+  const _QiblaCard({required this.latitude, required this.longitude});
+
+  final double latitude;
+  final double longitude;
+
+  static double _bearing(double lat, double lng) {
+    const kaabaLat = 21.4225;
+    const kaabaLng = 39.8262;
+    final phi1 = lat * math.pi / 180;
+    final phi2 = kaabaLat * math.pi / 180;
+    final dLng = (kaabaLng - lng) * math.pi / 180;
+    final y = math.sin(dLng);
+    final x = math.cos(phi1) * math.tan(phi2) - math.sin(phi1) * math.cos(dLng);
+    return (math.atan2(y, x) * 180 / math.pi + 360) % 360;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bearing = _bearing(latitude, longitude);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: AppColors.line),
+      ),
+      child: Row(children: [
+        _QiblaCompass(bearing: bearing),
+        const SizedBox(width: 15),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('QIBLA DIRECTION',
+                style: TextStyle(
+                    color: AppColors.forest,
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.2)),
+            const SizedBox(height: 5),
+            Text('${bearing.round()}° from North',
+                style: const TextStyle(color: AppColors.ink, fontSize: 19, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 3),
+            const Text('Facing the Ka\'bah from your saved location.',
+                style: TextStyle(color: AppColors.muted, fontSize: 11.5, height: 1.35)),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+class _QiblaCompass extends StatelessWidget {
+  const _QiblaCompass({required this.bearing});
+
+  final double bearing;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: 68,
+        height: 68,
+        child: Stack(alignment: Alignment.center, children: [
+          Container(
+            width: 68,
+            height: 68,
+            decoration: BoxDecoration(
+              color: AppColors.mist,
+              shape: BoxShape.circle,
+              border: Border.all(color: AppColors.line),
+            ),
+          ),
+          const Positioned(
+            top: 4,
+            child: Text('N',
+                style: TextStyle(
+                    color: AppColors.forest, fontSize: 9, fontWeight: FontWeight.w800)),
+          ),
+          Transform.rotate(
+            angle: bearing * math.pi / 180,
+            child: const Padding(
+              padding: EdgeInsets.only(bottom: 6),
+              child: Icon(CupertinoIcons.arrow_up, color: AppColors.coral, size: 28),
+            ),
+          ),
+          Container(
+            width: 7,
+            height: 7,
+            decoration: const BoxDecoration(color: AppColors.deepForest, shape: BoxShape.circle),
+          ),
+        ]),
+      );
+}
+
+class _ScheduleTimeline extends StatelessWidget {
+  const _ScheduleTimeline({required this.times, required this.next, required this.nextIndex});
+
+  final PrayerTimes times;
+  final NextPrayer? next;
+  final int nextIndex;
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = <Widget>[];
+    final sunrise = times.moment('sunrise');
+    for (var index = 0; index < PrayerTimes.order.length; index++) {
+      final key = PrayerTimes.order[index];
+      final moment = times.moment(key);
+      final isNext = nextIndex == index;
+      final passed = nextIndex >= 0 && index < nextIndex;
+      rows.add(_PrayerRow(
+        name: Formats.titleCase(key),
+        time: moment == null ? '—' : Formats.clock(moment.local),
+        highlighted: isNext,
+        passed: passed,
+        icon: _prayerIcon(key),
+      ));
+      if (key == 'fajr' && sunrise != null) {
+        rows.add(_PrayerRow(
+          name: 'Sunrise',
+          time: Formats.clock(sunrise.local),
+          highlighted: false,
+          passed: nextIndex > 0,
+          icon: CupertinoIcons.sunrise,
+          mutedRow: true,
+        ));
+      }
+    }
+    return Column(children: rows);
+  }
+
+  static IconData _prayerIcon(String name) {
+    switch (name) {
+      case 'fajr':
+        return CupertinoIcons.sunrise;
+      case 'dhuhr':
+        return CupertinoIcons.sun_max;
+      case 'asr':
+        return CupertinoIcons.sun_max_fill;
+      case 'maghrib':
+        return CupertinoIcons.sunset;
+      default:
+        return CupertinoIcons.moon_stars;
+    }
+  }
+}
+
 class _PrayerRow extends StatelessWidget {
-  const _PrayerRow({required this.name, required this.time, required this.highlighted});
+  const _PrayerRow({
+    required this.name,
+    required this.time,
+    required this.highlighted,
+    required this.passed,
+    required this.icon,
+    this.mutedRow = false,
+  });
 
   final String name;
   final String time;
   final bool highlighted;
+  final bool passed;
+  final IconData icon;
+  final bool mutedRow;
+
+  @override
+  Widget build(BuildContext context) {
+    final status = highlighted ? 'NEXT' : passed ? 'PASSED' : 'UPCOMING';
+    final statusColor = highlighted
+        ? AppColors.coral
+        : passed
+            ? AppColors.muted
+            : AppColors.forest;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      decoration: BoxDecoration(
+        color: highlighted
+            ? const Color(0xFFFFF0DC)
+            : mutedRow
+                ? const Color(0xFFF7F2E8)
+                : AppColors.surface,
+        borderRadius: BorderRadius.circular(17),
+        border: Border.all(
+          color: highlighted ? const Color(0xFFF0D3A8) : AppColors.line,
+        ),
+      ),
+      child: Row(children: [
+        Container(
+          width: 36,
+          height: 36,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: highlighted
+                ? AppColors.coral.withValues(alpha: .14)
+                : AppColors.mist,
+            shape: BoxShape.circle,
+          ),
+          child: Icon(icon,
+              color: highlighted
+                  ? AppColors.coral
+                  : mutedRow
+                      ? AppColors.muted
+                      : AppColors.forest,
+              size: 18),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(name,
+                style: TextStyle(
+                    color: mutedRow ? AppColors.muted : AppColors.ink,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800)),
+            const SizedBox(height: 2),
+            Text(status,
+                style: TextStyle(
+                    color: statusColor,
+                    fontSize: 8.5,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1)),
+          ]),
+        ),
+        Text(time,
+            style: TextStyle(
+                color: mutedRow ? AppColors.muted : AppColors.ink,
+                fontSize: 14,
+                fontWeight: FontWeight.w800)),
+      ]),
+    );
+  }
+}
+
+class _InfoCard extends StatelessWidget {
+  const _InfoCard({required this.children});
+  final List<Widget> children;
 
   @override
   Widget build(BuildContext context) => Container(
-        margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 14),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
         decoration: BoxDecoration(
-          color: highlighted ? const Color(0xFFFFF0DC) : AppColors.surface,
-          borderRadius: BorderRadius.circular(17),
-          border: Border.all(color: highlighted ? const Color(0xFFF0D3A8) : AppColors.line),
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: AppColors.line),
         ),
-        child: Row(children: [
-          Icon(
-            highlighted ? CupertinoIcons.clock : CupertinoIcons.circle,
-            color: highlighted ? AppColors.coral : AppColors.muted,
-            size: 20,
+        child: Column(children: children),
+      );
+}
+
+class _PostSalahCard extends StatelessWidget {
+  const _PostSalahCard({required this.onOpen});
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: const Color(0xFFEFF4EC),
+        borderRadius: BorderRadius.circular(20),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: onOpen,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+            child: Row(children: [
+              Container(
+                width: 40,
+                height: 40,
+                alignment: Alignment.center,
+                decoration: const BoxDecoration(color: AppColors.forest, shape: BoxShape.circle),
+                child: const Icon(CupertinoIcons.sun_max, color: Colors.white, size: 19),
+              ),
+              const SizedBox(width: 13),
+              const Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('Post-salah adhkar',
+                      style: TextStyle(color: AppColors.ink, fontSize: 14.5, fontWeight: FontWeight.w800)),
+                  SizedBox(height: 3),
+                  Text('Remembrance to read after each prayer',
+                      style: TextStyle(color: AppColors.muted, fontSize: 11.5)),
+                ]),
+              ),
+              const Icon(CupertinoIcons.chevron_right, color: AppColors.forest, size: 17),
+            ]),
           ),
-          const SizedBox(width: 13),
-          Expanded(
-            child: Text(name,
-                style: const TextStyle(color: AppColors.ink, fontSize: 15, fontWeight: FontWeight.w800)),
-          ),
-          if (highlighted)
-            const Padding(
-              padding: EdgeInsets.only(right: 10),
-              child: Text('NEXT',
-                  style: TextStyle(
-                      color: AppColors.coral,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1)),
-            ),
-          Text(time, style: const TextStyle(color: AppColors.ink, fontSize: 13, fontWeight: FontWeight.w700)),
-        ]),
+        ),
       );
 }
 
@@ -349,7 +683,12 @@ class _Tick extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(children: [
-        Text(value, style: const TextStyle(color: AppColors.deepForest, fontSize: 17, fontWeight: FontWeight.w800)),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(value,
+              maxLines: 1,
+              style: const TextStyle(color: AppColors.deepForest, fontSize: 17, fontWeight: FontWeight.w800)),
+        ),
         const SizedBox(height: 3),
         Text(label, style: const TextStyle(color: AppColors.muted, fontSize: 10.5)),
       ]);
@@ -362,11 +701,17 @@ class _InfoRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(children: [
           Text(label, style: const TextStyle(color: AppColors.muted, fontSize: 12)),
-          Text(value,
-              style: const TextStyle(color: AppColors.ink, fontSize: 12, fontWeight: FontWeight.w700)),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(value,
+                textAlign: TextAlign.right,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: AppColors.ink, fontSize: 12, fontWeight: FontWeight.w700)),
+          ),
         ]),
       );
 }

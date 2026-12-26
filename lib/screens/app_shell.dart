@@ -9,6 +9,7 @@ import '../i18n/app_language.dart';
 import '../models/models.dart';
 import '../services/adhkar_service.dart';
 import '../services/content_service.dart';
+import '../services/hadith_service.dart';
 import '../services/prayer_service.dart';
 import '../services/quran_service.dart';
 import '../theme/app_colors.dart';
@@ -16,6 +17,7 @@ import '../widgets/brand_logo.dart';
 import '../widgets/entrance.dart';
 import 'adhkar_page.dart';
 import 'dua_page.dart';
+import 'hadith_page.dart';
 import 'khatm_page.dart';
 import 'learn_page.dart';
 import 'notifications_page.dart';
@@ -260,6 +262,24 @@ class _HomePageState extends State<_HomePage> {
                       const _SectionHeader(title: 'A moment of remembrance'),
                       const SizedBox(height: 12),
                       const _DuaOfDayCard(),
+                    ]),
+                  ),
+                  Reveal(
+                    delay: const Duration(milliseconds: 350),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      const SizedBox(height: 24),
+                      const _SectionHeader(title: 'Hadith of the day', action: 'All hadith'),
+                      const SizedBox(height: 12),
+                      const _HadithOfDayCard(),
+                    ]),
+                  ),
+                  Reveal(
+                    delay: const Duration(milliseconds: 400),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      const SizedBox(height: 24),
+                      const _SectionHeader(title: 'Explore Ilm Nafi'),
+                      const SizedBox(height: 12),
+                      const _QuickLinksGrid(),
                     ]),
                   ),
                 ],
@@ -1041,6 +1061,236 @@ class _DuaOfDayCard extends StatelessWidget {
           );
         },
       );
+}
+
+class _HadithOfDayCard extends StatelessWidget {
+  const _HadithOfDayCard();
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<Paged<Hadith>>(
+        future: const HadithService().hadiths('bukhari', '1', page: 1, limit: 1),
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const _CardShell(
+              child: SizedBox(
+                height: 96,
+                child: Center(child: CircularProgressIndicator(color: AppColors.forest)),
+              ),
+            );
+          }
+          final items = snapshot.data?.items ?? const <Hadith>[];
+          if (items.isEmpty) {
+            return _CardShell(
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const HadithPage()),
+              ),
+              child: Row(children: [
+                const Icon(CupertinoIcons.book, color: AppColors.forest),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Text('Open the Hadith library',
+                      style: TextStyle(color: AppColors.ink, fontSize: 14, fontWeight: FontWeight.w800)),
+                ),
+                const Icon(CupertinoIcons.chevron_right, color: AppColors.muted, size: 17),
+              ]),
+            );
+          }
+          final hadith = items.first;
+          final english = hadith.english.replaceAll(RegExp(r'\s+'), ' ').trim();
+          final grade = hadith.grades.isEmpty ? null : hadith.grades.first;
+          return Material(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(24),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(24),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => HadithDetailPage(hadith: hadith)),
+              ),
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(color: AppColors.line),
+                ),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    Container(
+                      width: 38,
+                      height: 38,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: AppColors.gold.withValues(alpha: .16),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(CupertinoIcons.book_solid, color: AppColors.forest, size: 18),
+                    ),
+                    const SizedBox(width: 11),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(hadith.reference.toUpperCase(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                color: AppColors.forest,
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 1)),
+                        if (hadith.chapterTitle.isNotEmpty) ...[
+                          const SizedBox(height: 3),
+                          Text(hadith.chapterTitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: AppColors.muted, fontSize: 11)),
+                        ],
+                      ]),
+                    ),
+                    const Icon(CupertinoIcons.chevron_right, color: AppColors.muted, size: 17),
+                  ]),
+                  const SizedBox(height: 12),
+                  Text(
+                    hadith.arabic,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textDirection: TextDirection.rtl,
+                    textAlign: TextAlign.right,
+                    style: const TextStyle(
+                        fontFamily: 'Amiri',
+                        color: AppColors.deepForest,
+                        fontSize: 21,
+                        height: 1.8,
+                        fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(english,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: AppColors.ink, fontSize: 13, height: 1.5)),
+                  const SizedBox(height: 11),
+                  Row(children: [
+                    if (grade != null)
+                      Flexible(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFEFF4EC),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(grade,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                  color: AppColors.forest, fontSize: 9.5, fontWeight: FontWeight.w800)),
+                        ),
+                      ),
+                    const Spacer(),
+                    const Text('Read narration',
+                        style: TextStyle(color: AppColors.forest, fontSize: 11, fontWeight: FontWeight.w800)),
+                    const SizedBox(width: 3),
+                    const Icon(CupertinoIcons.arrow_right, color: AppColors.forest, size: 12),
+                  ]),
+                ]),
+              ),
+            ),
+          );
+        },
+      );
+}
+
+class _QuickLinksGrid extends StatelessWidget {
+  const _QuickLinksGrid();
+
+  @override
+  Widget build(BuildContext context) {
+    final links = <_QuickLink>[
+      _QuickLink(
+        title: 'Prayer times',
+        icon: CupertinoIcons.clock,
+        color: AppColors.coral,
+        open: (context) => const SalahPage(),
+      ),
+      _QuickLink(
+        title: 'Hadith library',
+        icon: CupertinoIcons.book,
+        color: AppColors.forest,
+        open: (context) => const HadithPage(),
+      ),
+      _QuickLink(
+        title: 'Adhkar',
+        icon: CupertinoIcons.sun_max,
+        color: AppColors.gold,
+        open: (context) => const AdhkarPage(),
+      ),
+      _QuickLink(
+        title: 'Du\'a',
+        icon: CupertinoIcons.hand_thumbsup,
+        color: AppColors.forest,
+        open: (context) => const DuaPage(),
+      ),
+    ];
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      itemCount: links.length,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        crossAxisSpacing: 10,
+        mainAxisSpacing: 10,
+        mainAxisExtent: 74,
+      ),
+      itemBuilder: (context, index) {
+        final link = links[index];
+        return Material(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(18),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(18),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (context) => link.open(context)),
+            ),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: AppColors.line),
+              ),
+              child: Row(children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: link.color.withValues(alpha: .13),
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: Icon(link.icon, color: link.color, size: 18),
+                ),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Text(link.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          color: AppColors.ink,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w800,
+                          height: 1.2)),
+                ),
+              ]),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _QuickLink {
+  const _QuickLink({required this.title, required this.icon, required this.color, required this.open});
+
+  final String title;
+  final IconData icon;
+  final Color color;
+  final WidgetBuilder open;
 }
 
 /* -------------------------------------------------------------------------- */

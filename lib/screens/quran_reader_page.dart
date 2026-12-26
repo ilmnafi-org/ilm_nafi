@@ -510,6 +510,18 @@ class _QuranReaderPageState extends State<QuranReaderPage> {
     await _audio.selectReciter(selected);
   }
 
+  Future<void> _openPlayer() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _ExpandedPlayer(
+        audio: _audio,
+        onPickReciter: _pickReciter,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final surah = widget.surah;
@@ -531,6 +543,11 @@ class _QuranReaderPageState extends State<QuranReaderPage> {
         ),
         centerTitle: true,
         actions: [
+          IconButton(
+            tooltip: 'Reciter',
+            onPressed: _pickReciter,
+            icon: const Icon(CupertinoIcons.mic_fill, color: AppColors.ink),
+          ),
           IconButton(
             tooltip: 'Translation or tafsir',
             onPressed: () async {
@@ -632,6 +649,7 @@ class _QuranReaderPageState extends State<QuranReaderPage> {
               _MiniAudioBar(
                 audio: _audio,
                 onPickReciter: _pickReciter,
+                onOpen: _openPlayer,
               ),
               _ReaderControls(
                 showTranslation: _showTranslation,
@@ -881,16 +899,22 @@ class _ReaderControls extends StatelessWidget {
 }
 
 class _MiniAudioBar extends StatelessWidget {
-  const _MiniAudioBar({required this.audio, required this.onPickReciter});
+  const _MiniAudioBar({
+    required this.audio,
+    required this.onPickReciter,
+    required this.onOpen,
+  });
 
   final QuranAudioController audio;
   final VoidCallback onPickReciter;
+  final VoidCallback onOpen;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: audio,
         builder: (context, _) {
           final hasError = audio.error != null;
+          final canStep = audio.hasCurrent && !audio.loading;
           return Material(
             color: const Color(0xFFFFFCF4),
             elevation: 2,
@@ -898,99 +922,469 @@ class _MiniAudioBar extends StatelessWidget {
               decoration: const BoxDecoration(
                 border: Border(top: BorderSide(color: Color(0xFFE3D7BF))),
               ),
-              padding: const EdgeInsets.fromLTRB(14, 6, 10, 8),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 40,
-                    height: 40,
-                    child: Material(
-                      color: AppColors.forest,
-                      shape: const CircleBorder(),
-                      child: InkWell(
-                        customBorder: const CircleBorder(),
-                        onTap: audio.toggle,
-                        child: Center(
-                          child: audio.loading
-                              ? const SizedBox(
-                                  width: 17,
-                                  height: 17,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2.1,
-                                    color: Colors.white,
-                                  ),
-                                )
-                              : Icon(
-                                  audio.playing
-                                      ? CupertinoIcons.pause_fill
-                                      : CupertinoIcons.play_fill,
-                                  color: Colors.white,
-                                  size: 19,
-                                ),
+              child: SafeArea(
+                top: false,
+                bottom: false,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onOpen,
+                  onVerticalDragEnd: (details) {
+                    if ((details.primaryVelocity ?? 0) < -60) onOpen();
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 2, 10, 4),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 34,
+                          height: 4,
+                          margin: const EdgeInsets.only(top: 3, bottom: 3),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFD8CCB4),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
                         ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Tooltip(
-                      message: 'Choose reciter',
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(10),
-                        onTap: onPickReciter,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 2),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
+                        Row(
+                          children: [
+                            _BarStepButton(
+                              tooltip: audio.isChapter
+                                  ? 'Rewind 10 seconds'
+                                  : 'Previous ayah',
+                              icon: CupertinoIcons.backward_end_fill,
+                              enabled: canStep,
+                              onTap: audio.skipPrevious,
+                            ),
+                            const SizedBox(width: 2),
+                            SizedBox(
+                              width: 40,
+                              height: 40,
+                              child: Material(
+                                color: AppColors.forest,
+                                shape: const CircleBorder(),
+                                child: InkWell(
+                                  customBorder: const CircleBorder(),
+                                  onTap: audio.toggle,
+                                  child: Center(
+                                    child: audio.loading
+                                        ? const SizedBox(
+                                            width: 17,
+                                            height: 17,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2.1,
+                                              color: Colors.white,
+                                            ),
+                                          )
+                                        : Icon(
+                                            audio.playing
+                                                ? CupertinoIcons.pause_fill
+                                                : CupertinoIcons.play_fill,
+                                            color: Colors.white,
+                                            size: 19,
+                                          ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 2),
+                            _BarStepButton(
+                              tooltip: audio.isChapter
+                                  ? 'Forward 10 seconds'
+                                  : 'Next ayah',
+                              icon: CupertinoIcons.forward_end_fill,
+                              enabled: canStep,
+                              onTap: audio.skipNext,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  const Icon(CupertinoIcons.music_note_2,
-                                      color: AppColors.forest, size: 13),
-                                  const SizedBox(width: 4),
-                                  Expanded(
-                                    child: Text(
-                                      audio.reciter.name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        color: AppColors.ink,
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w800,
+                                  Tooltip(
+                                    message: 'Choose reciter',
+                                    child: InkWell(
+                                      borderRadius: BorderRadius.circular(8),
+                                      onTap: onPickReciter,
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(vertical: 1),
+                                        child: Row(
+                                          children: [
+                                            const Icon(CupertinoIcons.music_note_2,
+                                                color: AppColors.forest, size: 12),
+                                            const SizedBox(width: 4),
+                                            Expanded(
+                                              child: Text(
+                                                audio.reciter.name,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  color: AppColors.ink,
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w800,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
                                       ),
                                     ),
                                   ),
-                                  const Icon(CupertinoIcons.chevron_up,
-                                      color: AppColors.muted, size: 12),
+                                  const SizedBox(height: 1),
+                                  Text(
+                                    audio.statusLabel,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: hasError
+                                          ? const Color(0xFFB3261E)
+                                          : AppColors.muted,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 5),
+                                  _AudioProgress(audio: audio, dark: false),
                                 ],
                               ),
-                              const SizedBox(height: 2),
-                              Text(
-                                audio.statusLabel,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: hasError ? const Color(0xFFB3261E) : AppColors.muted,
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
+                            ),
+                            const SizedBox(width: 4),
+                            const Padding(
+                              padding: EdgeInsets.only(left: 2),
+                              child: Icon(CupertinoIcons.chevron_up,
+                                  color: AppColors.forest, size: 16),
+                            ),
+                          ],
                         ),
-                      ),
+                      ],
                     ),
                   ),
-                  const SizedBox(width: 6),
-                  SizedBox(
-                    width: 88,
-                    child: _AudioProgress(audio: audio, dark: false),
-                  ),
-                ],
+                ),
               ),
             ),
           );
         },
+      );
+}
+
+class _BarStepButton extends StatelessWidget {
+  const _BarStepButton({
+    required this.tooltip,
+    required this.icon,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+        message: tooltip,
+        child: SizedBox(
+          width: 32,
+          height: 32,
+          child: Material(
+            color: Colors.transparent,
+            shape: const CircleBorder(),
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: enabled ? onTap : null,
+              child: Icon(
+                icon,
+                size: 18,
+                color: enabled ? AppColors.forest : AppColors.muted.withValues(alpha: .4),
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+class _ExpandedPlayer extends StatelessWidget {
+  const _ExpandedPlayer({required this.audio, required this.onPickReciter});
+
+  final QuranAudioController audio;
+  final VoidCallback onPickReciter;
+
+  static String _duration(Duration value) {
+    final minutes = value.inMinutes;
+    final seconds = value.inSeconds.remainder(60).toString().padLeft(2, '0');
+    return '$minutes:$seconds';
+  }
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+        top: false,
+        child: Container(
+          decoration: const BoxDecoration(
+            color: Color(0xFFFFFCF4),
+            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+          ),
+          padding: const EdgeInsets.fromLTRB(22, 10, 22, 20),
+          child: ListenableBuilder(
+            listenable: audio,
+            builder: (context, _) {
+              final canStep = audio.hasCurrent && !audio.loading;
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 42,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFD8CCB4),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text('Now reciting',
+                            style: TextStyle(
+                                color: AppColors.ink,
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800)),
+                      ),
+                      IconButton(
+                        tooltip: 'Close player',
+                        onPressed: () => Navigator.pop(context),
+                        icon: const Icon(CupertinoIcons.chevron_down, color: AppColors.muted),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Container(
+                    width: 86,
+                    height: 86,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [Color(0xFF175B51), AppColors.deepForest],
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppColors.deepForest.withValues(alpha: .22),
+                          blurRadius: 20,
+                          offset: const Offset(0, 9),
+                        ),
+                      ],
+                    ),
+                    child: const Icon(CupertinoIcons.music_note_2, color: AppColors.gold, size: 36),
+                  ),
+                  const SizedBox(height: 14),
+                  Text('Surah ${audio.surahName}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          color: AppColors.ink, fontSize: 21, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 4),
+                  Text(
+                    audio.statusLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: audio.error != null ? const Color(0xFFB3261E) : AppColors.muted,
+                      fontSize: 12,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  StreamBuilder<Duration?>(
+                    stream: audio.durationStream,
+                    builder: (context, durationSnapshot) {
+                      final duration = durationSnapshot.data ?? Duration.zero;
+                      return StreamBuilder<Duration>(
+                        stream: audio.positionStream,
+                        builder: (context, positionSnapshot) {
+                          final position = positionSnapshot.data ?? Duration.zero;
+                          final totalMs = duration.inMilliseconds;
+                          final positionMs =
+                              position.inMilliseconds.clamp(0, totalMs > 0 ? totalMs : 0);
+                          final value =
+                              totalMs > 0 ? (positionMs / totalMs).clamp(0.0, 1.0) : 0.0;
+                          return Column(
+                            children: [
+                              SizedBox(
+                                height: 32,
+                                child: SliderTheme(
+                                  data: SliderTheme.of(context).copyWith(
+                                    trackHeight: 4,
+                                    thumbShape:
+                                        const RoundSliderThumbShape(enabledThumbRadius: 7),
+                                    overlayShape:
+                                        const RoundSliderOverlayShape(overlayRadius: 14),
+                                    activeTrackColor: AppColors.forest,
+                                    inactiveTrackColor: AppColors.mist,
+                                    thumbColor: AppColors.forest,
+                                  ),
+                                  child: Slider(
+                                    value: value.toDouble(),
+                                    onChanged: audio.hasCurrent && totalMs > 0
+                                        ? (value) => audio.seek(
+                                              Duration(milliseconds: (value * totalMs).round()),
+                                            )
+                                        : null,
+                                  ),
+                                ),
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 6),
+                                child: Row(
+                                  children: [
+                                    Text(_duration(position),
+                                        style: const TextStyle(
+                                            color: AppColors.muted, fontSize: 10.5)),
+                                    const Spacer(),
+                                    Text(_duration(duration),
+                                        style: const TextStyle(
+                                            color: AppColors.muted, fontSize: 10.5)),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          );
+                        },
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      _BigControlButton(
+                        tooltip: audio.isChapter ? 'Rewind 10 seconds' : 'Previous ayah',
+                        icon: CupertinoIcons.backward_end_fill,
+                        size: 50,
+                        enabled: canStep,
+                        onTap: audio.skipPrevious,
+                      ),
+                      const SizedBox(width: 22),
+                      SizedBox(
+                        width: 64,
+                        height: 64,
+                        child: Material(
+                          color: AppColors.forest,
+                          shape: const CircleBorder(),
+                          child: InkWell(
+                            customBorder: const CircleBorder(),
+                            onTap: audio.toggle,
+                            child: Center(
+                              child: audio.loading
+                                  ? const SizedBox(
+                                      width: 24,
+                                      height: 24,
+                                      child: CircularProgressIndicator(
+                                          strokeWidth: 2.4, color: Colors.white),
+                                    )
+                                  : Icon(
+                                      audio.playing
+                                          ? CupertinoIcons.pause_fill
+                                          : CupertinoIcons.play_fill,
+                                      color: Colors.white,
+                                      size: 28,
+                                    ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 22),
+                      _BigControlButton(
+                        tooltip: audio.isChapter ? 'Forward 10 seconds' : 'Next ayah',
+                        icon: CupertinoIcons.forward_end_fill,
+                        size: 50,
+                        enabled: canStep,
+                        onTap: audio.skipNext,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Material(
+                    color: AppColors.mist,
+                    borderRadius: BorderRadius.circular(16),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: onPickReciter,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+                        child: Row(
+                          children: [
+                            const Icon(CupertinoIcons.mic_fill,
+                                color: AppColors.forest, size: 17),
+                            const SizedBox(width: 9),
+                            Expanded(
+                              child: Text(
+                                audio.reciter.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                    color: AppColors.ink,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w800),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            const Text('Change',
+                                style: TextStyle(
+                                    color: AppColors.forest,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800)),
+                            const SizedBox(width: 2),
+                            const Icon(CupertinoIcons.chevron_right,
+                                color: AppColors.forest, size: 14),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      );
+}
+
+class _BigControlButton extends StatelessWidget {
+  const _BigControlButton({
+    required this.tooltip,
+    required this.icon,
+    required this.size,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final double size;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+        message: tooltip,
+        child: SizedBox(
+          width: size,
+          height: size,
+          child: Material(
+            color: AppColors.mist,
+            shape: const CircleBorder(),
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: enabled ? onTap : null,
+              child: Icon(
+                icon,
+                size: 24,
+                color: enabled ? AppColors.forest : AppColors.muted.withValues(alpha: .4),
+              ),
+            ),
+          ),
+        ),
       );
 }
 
@@ -1190,14 +1584,7 @@ class _ReciterPickerState extends State<_ReciterPicker> {
                       },
                     ),
             ),
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 0, 20, 13),
-              child: Text(
-                'Recitations are streamed from the Ilm Nafi audio service '
-                '(Quran Foundation and MP3Quran.net).',
-                style: TextStyle(color: AppColors.muted, fontSize: 10.5, height: 1.4),
-              ),
-            ),
+            const SizedBox(height: 6),
           ],
         ),
       ),

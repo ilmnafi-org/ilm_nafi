@@ -10,9 +10,13 @@ import '../theme/app_colors.dart';
 import '../widgets/async_view.dart';
 import '../widgets/content_widgets.dart';
 import 'adhkar_page.dart';
+import 'dua_page.dart';
 import 'edit_profile_page.dart';
+import 'hadith_page.dart';
 import 'khatm_page.dart';
 import 'notifications_page.dart';
+import 'prayer_settings_page.dart';
+import 'salah_page.dart';
 import 'settings_page.dart';
 
 class ProfilePage extends StatelessWidget {
@@ -66,6 +70,46 @@ class ProfilePage extends StatelessWidget {
                   subtitle: 'Daily remembrance and completion',
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(builder: (_) => const AdhkarPage()),
+                  ),
+                ),
+                ProfileTile(
+                  icon: CupertinoIcons.clock,
+                  title: 'Prayer times',
+                  subtitle: 'Today\'s schedule and Qibla direction',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const SalahPage()),
+                  ),
+                ),
+                ProfileTile(
+                  icon: CupertinoIcons.location,
+                  title: 'Prayer location & alerts',
+                  subtitle: 'City, calculation method and adhan alerts',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const PrayerSettingsPage()),
+                  ),
+                ),
+                ProfileTile(
+                  icon: CupertinoIcons.book,
+                  title: 'Hadith library',
+                  subtitle: 'Collections, books and authentic narrations',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const HadithPage()),
+                  ),
+                ),
+                ProfileTile(
+                  icon: CupertinoIcons.hand_thumbsup,
+                  title: 'Du\'a collection',
+                  subtitle: 'Supplications for everyday moments',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const DuaPage()),
+                  ),
+                ),
+                ProfileTile(
+                  icon: CupertinoIcons.pencil,
+                  title: 'Personal details',
+                  subtitle: 'Update your name and email address',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const EditProfilePage()),
                   ),
                 ),
                 ProfileTile(

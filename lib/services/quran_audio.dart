@@ -49,6 +49,7 @@ class QuranAudioController extends ChangeNotifier {
   int? get currentAyahNumber =>
       !isChapter && _index >= 0 && _index < _ayahs.length ? _ayahs[_index].ayahNumber : null;
   int get surahNumber => _surahNumber;
+  String get surahName => _surahName.isEmpty ? 'Surah $_surahNumber' : _surahName;
 
   String get statusLabel {
     if (_error != null) return _error!;
@@ -264,6 +265,51 @@ class QuranAudioController extends ChangeNotifier {
   Future<void> previous() async {
     if (_disposed || isChapter || !hasCurrent) return;
     if (_index > 0) await playAyah(_index - 1);
+  }
+
+  /// Previous ayah for ayah-by-ayah reciters, or rewind 10 seconds for a
+  /// single-file full-surah recitation.
+  Future<void> skipPrevious() async {
+    if (_disposed) return;
+    if (isChapter) {
+      await seekRelative(const Duration(seconds: -10));
+      return;
+    }
+    await previous();
+  }
+
+  /// Next ayah for ayah-by-ayah reciters, or forward 10 seconds for a
+  /// single-file full-surah recitation.
+  Future<void> skipNext() async {
+    if (_disposed) return;
+    if (isChapter) {
+      await seekRelative(const Duration(seconds: 10));
+      return;
+    }
+    await next();
+  }
+
+  Future<void> seekRelative(Duration offset) async {
+    if (_disposed || !hasCurrent) return;
+    final duration = _player.duration;
+    final current = _player.position;
+    var target = current + offset;
+    if (target < Duration.zero) target = Duration.zero;
+    if (duration != null && target > duration) target = duration;
+    try {
+      await _player.seek(target);
+    } catch (_) {
+      // Seeking is best-effort; playback continues from the current position.
+    }
+  }
+
+  Future<void> seek(Duration position) async {
+    if (_disposed || !hasCurrent) return;
+    try {
+      await _player.seek(position);
+    } catch (_) {
+      // Seeking is best-effort; playback continues from the current position.
+    }
   }
 
   Future<void> selectReciter(QuranReciter value) async {

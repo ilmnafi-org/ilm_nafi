@@ -216,19 +216,38 @@ class HadithBooksPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ContentScaffold(
         child: _PagedList<HadithBook>(
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+          padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
           loadingLabel: 'Loading books',
+          columns: 2,
+          gridExtent: 178,
           load: (page) => const HadithService().books(collection.name, page: page, limit: 20),
           header: [
-            _PageHeader(
-              title: collection.titleEn,
-              subtitle: '${collection.bookCount} books · '
-                  '${_formatCount(collection.totalHadith)} narrations',
-              onBack: () => Navigator.pop(context),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: _PageHeader(
+                title: collection.titleEn,
+                subtitle: '${collection.bookCount} books · '
+                    '${_formatCount(collection.totalHadith)} narrations',
+                onBack: () => Navigator.pop(context),
+              ),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 8),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Row(children: [
+                const Icon(CupertinoIcons.square_grid_2x2, color: AppColors.forest, size: 15),
+                const SizedBox(width: 7),
+                Expanded(
+                  child: Text(
+                    'Choose a book to read its narrations',
+                    style: const TextStyle(color: AppColors.muted, fontSize: 12),
+                  ),
+                ),
+              ]),
+            ),
+            const SizedBox(height: 16),
           ],
-          itemBuilder: (book, index) => _BookRow(
+          itemBuilder: (book, index) => _BookCard(
             book: book,
             collection: collection,
             onTap: () => Navigator.of(context).push(
@@ -241,8 +260,8 @@ class HadithBooksPage extends StatelessWidget {
       );
 }
 
-class _BookRow extends StatelessWidget {
-  const _BookRow({required this.book, required this.collection, required this.onTap});
+class _BookCard extends StatelessWidget {
+  const _BookCard({required this.book, required this.collection, required this.onTap});
 
   final HadithBook book;
   final HadithCollection collection;
@@ -251,67 +270,96 @@ class _BookRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final range = book.hadithStart > 0 ? '${book.hadithStart}–${book.hadithEnd}' : null;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Material(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(18),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(18),
-          onTap: onTap,
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(14, 13, 12, 13),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: AppColors.line),
-            ),
-            child: Row(children: [
-              Container(
-                width: 40,
-                height: 40,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: AppColors.mist,
-                  borderRadius: BorderRadius.circular(12),
+    return Material(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(20),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(13, 12, 13, 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: AppColors.line),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(children: [
+                Container(
+                  constraints: const BoxConstraints(minWidth: 34),
+                  height: 34,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: AppColors.forest,
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: Text(book.bookNumber,
+                      style: const TextStyle(
+                          color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12)),
                 ),
-                child: Text(book.bookNumber,
-                    style: const TextStyle(
-                        color: AppColors.forest, fontWeight: FontWeight.w800, fontSize: 13)),
-              ),
-              const SizedBox(width: 13),
+                const Spacer(),
+                Container(
+                  width: 28,
+                  height: 28,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: AppColors.mist,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(CupertinoIcons.arrow_up_right, color: AppColors.forest, size: 13),
+                ),
+              ]),
+              const SizedBox(height: 11),
               Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(book.nameEn,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            color: AppColors.ink,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w800,
+                            height: 1.22)),
+                    if (book.nameAr.isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      Text(book.nameAr,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textDirection: TextDirection.rtl,
+                          style: const TextStyle(
+                              fontFamily: 'Amiri', color: AppColors.forest, fontSize: 14, height: 1.4)),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8F2E6),
+                  borderRadius: BorderRadius.circular(9),
+                ),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(book.nameEn,
-                      maxLines: 2,
+                  Text('${book.hadithCount} narrations',
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                          color: AppColors.ink,
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w700,
-                          height: 1.25)),
-                  if (book.nameAr.isNotEmpty) ...[
-                    const SizedBox(height: 3),
-                    Text(book.nameAr,
+                          color: AppColors.forest, fontSize: 10, fontWeight: FontWeight.w800)),
+                  if (range != null) ...[
+                    const SizedBox(height: 1),
+                    Text('Hadith $range',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        textDirection: TextDirection.rtl,
-                        style: const TextStyle(
-                            fontFamily: 'Amiri', color: AppColors.muted, fontSize: 13.5)),
+                        style: const TextStyle(color: AppColors.muted, fontSize: 9)),
                   ],
                 ]),
               ),
-              const SizedBox(width: 10),
-              Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                Text('${book.hadithCount}',
-                    style: const TextStyle(
-                        color: AppColors.forest, fontSize: 13, fontWeight: FontWeight.w800)),
-                const SizedBox(height: 2),
-                Text(range ?? 'hadith',
-                    style: const TextStyle(color: AppColors.muted, fontSize: 9.5)),
-              ]),
-              const SizedBox(width: 6),
-              const Icon(CupertinoIcons.chevron_right, color: AppColors.muted, size: 15),
-            ]),
+            ],
           ),
         ),
       ),
@@ -341,19 +389,26 @@ class HadithListPage extends StatelessWidget {
             limit: 10,
           ),
           header: [
-            _PageHeader(
-              title: collection.titleEn,
-              subtitle: 'Book ${book.bookNumber} · ${book.hadithCount} narrations',
-              onBack: () => Navigator.pop(context),
-            ),
+            _HadithBookHeader(collection: collection, book: book, onBack: () => Navigator.pop(context)),
             const SizedBox(height: 16),
-            _BookHero(collection: collection, book: book),
-            const SizedBox(height: 18),
+            _BookSummaryCard(collection: collection, book: book),
+            const SizedBox(height: 22),
             Row(children: [
               const Text('Narrations',
-                  style: TextStyle(color: AppColors.ink, fontSize: 17, fontWeight: FontWeight.w800)),
-              const Spacer(),
-              Flexible(
+                  style: TextStyle(color: AppColors.ink, fontSize: 18, fontWeight: FontWeight.w800)),
+              const SizedBox(width: 9),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: AppColors.mist,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text('${book.hadithCount}',
+                    style: const TextStyle(
+                        color: AppColors.forest, fontSize: 10.5, fontWeight: FontWeight.w800)),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
                 child: Text(book.nameAr,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -363,7 +418,7 @@ class HadithListPage extends StatelessWidget {
                         fontFamily: 'Amiri', color: AppColors.forest, fontSize: 15)),
               ),
             ]),
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
           ],
           itemBuilder: (hadith, index) => HadithEntryCard(
             hadith: hadith,
@@ -375,80 +430,148 @@ class HadithListPage extends StatelessWidget {
       );
 }
 
-class _BookHero extends StatelessWidget {
-  const _BookHero({required this.collection, required this.book});
+class _HadithBookHeader extends StatelessWidget {
+  const _HadithBookHeader({required this.collection, required this.book, required this.onBack});
+
+  final HadithCollection collection;
+  final HadithBook book;
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: CircleIconButton(icon: CupertinoIcons.chevron_left, onTap: onBack),
+        ),
+        const SizedBox(width: 13),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(collection.titleEn.toUpperCase(),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                    color: AppColors.forest,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.2)),
+            const SizedBox(height: 5),
+            Text(book.nameEn,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                    color: AppColors.ink,
+                    fontSize: 23,
+                    fontWeight: FontWeight.w800,
+                    height: 1.15,
+                    letterSpacing: -.5)),
+          ]),
+        ),
+      ]);
+}
+
+class _BookSummaryCard extends StatelessWidget {
+  const _BookSummaryCard({required this.collection, required this.book});
 
   final HadithCollection collection;
   final HadithBook book;
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.fromLTRB(18, 17, 18, 17),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(24),
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFF175B51), AppColors.deepForest],
+  Widget build(BuildContext context) {
+    final range = book.hadithStart > 0 ? '${book.hadithStart}–${book.hadithEnd}' : null;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 15, 16, 15),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: AppColors.line),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.deepForest.withValues(alpha: .05),
+            blurRadius: 16,
+            offset: const Offset(0, 7),
           ),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.deepForest.withValues(alpha: .22),
-              blurRadius: 20,
-              offset: const Offset(0, 9),
+        ],
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Container(
+            width: 42,
+            height: 42,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFF3DF),
+              borderRadius: BorderRadius.circular(13),
             ),
-          ],
-        ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Container(
-              width: 40,
-              height: 40,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: AppColors.gold.withValues(alpha: .18),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: const Icon(CupertinoIcons.book_solid, color: AppColors.gold, size: 20),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('BOOK ${book.bookNumber}',
-                    style: const TextStyle(
-                        color: AppColors.gold,
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.2)),
-                const SizedBox(height: 4),
-                Text(book.nameEn,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                        height: 1.2)),
-              ]),
-            ),
-          ]),
-          if (book.nameAr.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Text(book.nameAr,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                textDirection: TextDirection.rtl,
-                style: const TextStyle(
-                    fontFamily: 'Amiri', color: AppColors.mint, fontSize: 17, height: 1.5)),
-          ],
+            child: const Icon(CupertinoIcons.book_solid, color: AppColors.forest, size: 20),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('BOOK ${book.bookNumber} · ${collection.titleEn}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                      color: AppColors.muted,
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: .9)),
+              const SizedBox(height: 4),
+              Text(book.nameEn,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                      color: AppColors.ink,
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w800,
+                      height: 1.2)),
+            ]),
+          ),
+        ]),
+        if (book.nameAr.isNotEmpty) ...[
           const SizedBox(height: 12),
-          Wrap(spacing: 8, runSpacing: 6, children: [
-            _MetaPill(icon: CupertinoIcons.text_quote, label: '${book.hadithCount} narrations'),
-            if (book.hadithStart > 0)
-              _MetaPill(
-                  icon: CupertinoIcons.number,
-                  label: 'Hadith ${book.hadithStart}–${book.hadithEnd}'),
-          ]),
+          Container(height: 1, color: AppColors.line),
+          const SizedBox(height: 10),
+          Text(book.nameAr,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              textDirection: TextDirection.rtl,
+              textAlign: TextAlign.right,
+              style: const TextStyle(
+                  fontFamily: 'Amiri',
+                  color: AppColors.deepForest,
+                  fontSize: 22,
+                  height: 1.55,
+                  fontWeight: FontWeight.w700)),
+        ],
+        const SizedBox(height: 12),
+        Wrap(spacing: 8, runSpacing: 6, children: [
+          _LightChip(icon: CupertinoIcons.text_quote, label: '${book.hadithCount} narrations'),
+          if (range != null) _LightChip(icon: CupertinoIcons.number, label: 'Hadith $range'),
+        ]),
+      ]),
+    );
+  }
+}
+
+class _LightChip extends StatelessWidget {
+  const _LightChip({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+        decoration: BoxDecoration(
+          color: AppColors.mist,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icon, color: AppColors.forest, size: 11),
+          const SizedBox(width: 5),
+          Text(label,
+              style: const TextStyle(
+                  color: AppColors.forest, fontSize: 10, fontWeight: FontWeight.w800)),
         ]),
       );
 }
@@ -464,95 +587,133 @@ class HadithEntryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final english = hadith.english.replaceAll(RegExp(r'\s+'), ' ').trim();
     final grade = hadith.grades.isEmpty ? null : hadith.grades.first;
+    final number = hadith.hadithNumber;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.only(bottom: 14),
       child: Material(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(22),
         child: InkWell(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(22),
           onTap: onTap,
           child: Container(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 13),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(22),
               border: Border.all(color: AppColors.line),
-            ),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Flexible(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: AppColors.gold.withValues(alpha: .16),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(hadith.reference,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            color: Color(0xFF8C6A2F), fontSize: 10, fontWeight: FontWeight.w800)),
-                  ),
+              boxShadow: [
+                BoxShadow(
+                  color: AppColors.deepForest.withValues(alpha: .05),
+                  blurRadius: 16,
+                  offset: const Offset(0, 7),
                 ),
-                if (grade != null) ...[
-                  const SizedBox(width: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: AppColors.mist,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(grade,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            color: AppColors.forest, fontSize: 9.5, fontWeight: FontWeight.w800)),
-                  ),
-                ],
-                const Spacer(),
-                const Icon(CupertinoIcons.chevron_right, color: AppColors.muted, size: 15),
-              ]),
-              if (hadith.chapterTitle.isNotEmpty) ...[
-                const SizedBox(height: 9),
-                Text(hadith.chapterTitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: AppColors.muted, fontSize: 11)),
               ],
-              const SizedBox(height: 9),
-              Text(
-                hadith.arabic,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                textDirection: TextDirection.rtl,
-                textAlign: TextAlign.right,
-                style: const TextStyle(
-                  fontFamily: 'Amiri',
-                  color: AppColors.deepForest,
-                  fontSize: 20,
-                  height: 1.75,
-                  fontWeight: FontWeight.w600,
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(22),
+              child: Stack(children: [
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  bottom: 0,
+                  width: 4,
+                  child: Container(color: AppColors.gold.withValues(alpha: .8)),
                 ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                english,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: AppColors.ink, fontSize: 13, height: 1.5),
-              ),
-              const SizedBox(height: 10),
-              Row(children: [
-                Text('Narration ${hadith.hadithNumber}',
-                    style: const TextStyle(color: AppColors.muted, fontSize: 10)),
-                const Spacer(),
-                const Text('Read',
-                    style: TextStyle(
-                        color: AppColors.forest, fontSize: 11, fontWeight: FontWeight.w800)),
-                const SizedBox(width: 3),
-                const Icon(CupertinoIcons.arrow_right, color: AppColors.forest, size: 12),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(19, 15, 15, 13),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: [
+                      Container(
+                        constraints: const BoxConstraints(minWidth: 32),
+                        height: 32,
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        alignment: Alignment.center,
+                        decoration: const BoxDecoration(color: AppColors.forest, shape: BoxShape.circle),
+                        child: Text(number.isEmpty ? '•' : number,
+                            style: const TextStyle(
+                                color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800)),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(hadith.reference,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                  color: AppColors.ink, fontSize: 12.5, fontWeight: FontWeight.w800)),
+                          if (hadith.chapterTitle.isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            Text(hadith.chapterTitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(color: AppColors.muted, fontSize: 10.5)),
+                          ],
+                        ]),
+                      ),
+                    ]),
+                    const SizedBox(height: 12),
+                    Text(
+                      hadith.arabic,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      textDirection: TextDirection.rtl,
+                      textAlign: TextAlign.right,
+                      style: const TextStyle(
+                        fontFamily: 'Amiri',
+                        color: AppColors.deepForest,
+                        fontSize: 21,
+                        height: 1.85,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Row(children: [
+                      Expanded(child: Container(height: 1, color: AppColors.line)),
+                      const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 8),
+                        child: Icon(CupertinoIcons.circle_fill, color: AppColors.gold, size: 5),
+                      ),
+                      Expanded(child: Container(height: 1, color: AppColors.line)),
+                    ]),
+                    const SizedBox(height: 10),
+                    Text(
+                      english,
+                      maxLines: 4,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: AppColors.ink, fontSize: 13.5, height: 1.55),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(children: [
+                      if (grade != null)
+                        Flexible(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFEFF4EC),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(grade,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                    color: AppColors.forest,
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w800)),
+                          ),
+                        )
+                      else
+                        const Text('Sunnah.com',
+                            style: TextStyle(color: AppColors.muted, fontSize: 10)),
+                      const Spacer(),
+                      const Text('Read narration',
+                          style: TextStyle(
+                              color: AppColors.forest, fontSize: 11, fontWeight: FontWeight.w800)),
+                      const SizedBox(width: 3),
+                      const Icon(CupertinoIcons.arrow_right, color: AppColors.forest, size: 12),
+                    ]),
+                  ]),
+                ),
               ]),
-            ]),
+            ),
           ),
         ),
       ),
@@ -789,6 +950,8 @@ class _PagedList<T> extends StatefulWidget {
     required this.itemBuilder,
     required this.loadingLabel,
     required this.padding,
+    this.columns = 1,
+    this.gridExtent = 178,
   });
 
   final Future<Paged<T>> Function(int page) load;
@@ -796,6 +959,10 @@ class _PagedList<T> extends StatefulWidget {
   final Widget Function(T item, int index) itemBuilder;
   final String loadingLabel;
   final EdgeInsets padding;
+
+  /// When greater than one, items are laid out in a fixed-height grid row.
+  final int columns;
+  final double gridExtent;
 
   @override
   State<_PagedList<T>> createState() => _PagedListState<T>();
@@ -903,6 +1070,38 @@ class _PagedListState<T> extends State<_PagedList<T>> {
     );
   }
 
+  List<Widget> _items(List<T> items) {
+    if (widget.columns <= 1) {
+      return [
+        for (var index = 0; index < items.length; index++)
+          widget.itemBuilder(items[index], index),
+      ];
+    }
+    final rows = <Widget>[];
+    for (var index = 0; index < items.length; index += widget.columns) {
+      rows.add(Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: SizedBox(
+          height: widget.gridExtent,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var column = 0; column < widget.columns; column++) ...[
+                if (column > 0) const SizedBox(width: 12),
+                Expanded(
+                  child: index + column < items.length
+                      ? widget.itemBuilder(items[index + column], index + column)
+                      : const SizedBox.shrink(),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ));
+    }
+    return rows;
+  }
+
   @override
   Widget build(BuildContext context) {
     final data = _cache[_page];
@@ -948,9 +1147,7 @@ class _PagedListState<T> extends State<_PagedList<T>> {
                     ),
                   )
                 else
-                  ...data.items.asMap().entries.map(
-                        (entry) => widget.itemBuilder(entry.value, entry.key),
-                      ),
+                  ..._items(data.items),
               ],
             ],
           ),

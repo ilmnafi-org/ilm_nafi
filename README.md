@@ -37,17 +37,21 @@ message}}`, which `lib/core/api_client.dart` unwraps into either data or an
 - **Auth** — register (name/email/password, terms), sign in, forgot password,
   email-verification resend, inline error mapping from API codes.
 - **Home** — next prayer from saved settings, adhkar/khatm progress, continue
-  reading, scholarship preview, du'a of the day, unread notification badge.
+  reading, scholarship preview, du'a of the day, hadith of the day, quick links,
+  unread notification badge.
 - **Qur'an** — 114 surahs from the API, search, continue-reading, reader with
   Arabic (Hafs), QuranEnc translation/tafsir picker (en/ar/fr/yo/ha),
   per-ayah bookmarks, reading progress, source attribution shown with the text.
   The reader lists each ayah with its translation, bookmarks and reading
-  progress, and plays full-surah recitation with a searchable reciter picker.
+  progress, plays full-surah recitation from the reciter icon in the top bar,
+  and has a draggable mini player with previous/next controls that expands into
+  a full sheet with seek bar and reciter picker.
 - **Practice** — adhkar today, khatm, prayer times, Ramadan suhoor/iftar.
 - **Learn** — hadith, adhkar, du'a, prayer, khatm, scholarships.
-- **Hadith** — collections → books → server-paginated narrations → detail,
-  full-text search, Sunnah.com source credit. Narration lists page 10 at a time
-  with prev/next, a "page x of y" indicator and a jump-to-page picker.
+- **Hadith** — collections → two-column book grid → server-paginated narration
+  cards → detail, full-text search, Sunnah.com source credit. Narration lists
+  page 10 at a time with prev/next, a "page x of y" indicator and a jump-to-page
+  picker.
 - **Adhkar** — themed groups from `/adhkar/groups` (Prayer, Sleep & Waking,
   Travel, …) → the categories inside each group → dhikr with repeat counters
   and completion tracking.
@@ -58,7 +62,12 @@ message}}`, which `lib/core/api_client.dart` unwraps into either data or an
 - **Notifications** — inbox, mark read / read all, deep links to prayer/adhkar.
 - **Profile / Settings** — display name (moderated), email verification,
   sessions list, password reset email, timezone, explicit-content filter,
-  prayer location and calculation method, sign out, delete account.
+  prayer location/calculation/alerts, prayer times, Qur'an khatm, adhkar,
+  hadith library, du'a collection, notifications, data sources & credits,
+  sign out, delete account.
+- **Prayer times** — countdown to the next prayer, Qibla bearing compass,
+  Ramadan suhoor/iftar, full daily schedule with sunrise, calculation setup
+  summary and a post-salah adhkar link.
 
 ## Content attribution
 
@@ -79,7 +88,9 @@ which returns every full-surah reciter on the backend (Quran Foundation and
 MP3Quran.net — 200+ entries). Each entry carries the reciter id used by
 `GET /quran/audio/chapter/{surah}?reciter={id}`; the playback URL is prefetched
 and cached for the session. The picker shows the full catalogue with search by
-name, style and qira'ah.
+name, style and qira'ah. Full-surah playback uses previous/next as ±10 second
+skips; ayah-by-ayah fallback moves between verses and auto-advances. The
+expanded player adds a seek slider and current/total time.
 
 If that catalogue is empty or unreachable, the app falls back to
 `GET /quran/reciters` with ayah-by-ayah audio from

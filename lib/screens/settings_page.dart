@@ -11,8 +11,14 @@ import '../models/models.dart';
 import '../theme/app_colors.dart';
 import '../widgets/async_view.dart';
 import '../widgets/content_widgets.dart';
+import 'adhkar_page.dart';
+import 'dua_page.dart';
 import 'edit_profile_page.dart';
+import 'hadith_page.dart';
+import 'khatm_page.dart';
+import 'notifications_page.dart';
 import 'prayer_settings_page.dart';
+import 'salah_page.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -115,6 +121,67 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Future<void> _toggleExplicitFilter(bool value) async {
     await _saveSettings({'explicit_content_filter': value}, 'Preference saved.');
+  }
+
+  Future<void> _openPrayerSettings() async {
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => const PrayerSettingsPage()),
+    );
+    if (changed == true && mounted) setState(() {});
+  }
+
+  Future<void> _togglePrayerAlerts(bool value) async {
+    final session = SessionController.instance;
+    final prayer = session.settings.prayer;
+    if (prayer == null || !prayer.hasLocation) {
+      await _openPrayerSettings();
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      await session.savePrayerSettings(
+        latitude: prayer.latitude,
+        longitude: prayer.longitude,
+        timezone: session.settings.timezone ?? AppData.guessTimezone(),
+        method: prayer.method,
+        asr: prayer.asr,
+        highLatitude: prayer.highLatitude,
+        elevation: prayer.elevation,
+        imsakOffset: prayer.imsakOffset,
+        alertsEnabled: value,
+        alertsBeforeMinutes: prayer.alerts.beforeMinutes,
+      );
+      if (!mounted) return;
+      showSnack(context, value ? 'Prayer alerts are on.' : 'Prayer alerts are off.');
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      showErrorSnack(context, error);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _showSources() {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Data sources & credits'),
+        content: const SingleChildScrollView(
+          child: Text(
+            'Qur\'an text and translations: QuranEnc.com.\n\n'
+            'Hadith text: Sunnah.com and HadeethEnc.com.\n\n'
+            'Recitations: Quran Foundation and MP3Quran.net, streamed through '
+            'the Ilm Nafi audio service.\n\n'
+            'Published works are shown verbatim with their source credit. '
+            'Ilm Nafi does not translate, summarise or paraphrase them.',
+            style: TextStyle(color: AppColors.ink, fontSize: 13, height: 1.5),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
+        ],
+      ),
+    );
   }
 
   Future<void> _saveSettings(Map<String, dynamic> patch, String message) async {
@@ -301,12 +368,68 @@ class _SettingsPageState extends State<SettingsPage> {
                       ? 'Set your city and calculation method'
                       : '${settings.prayer!.latitude.toStringAsFixed(2)}, '
                           '${settings.prayer!.longitude.toStringAsFixed(2)} · ${settings.prayer!.method}',
-                  onTap: () async {
-                    final changed = await Navigator.of(context).push<bool>(
-                      MaterialPageRoute(builder: (_) => const PrayerSettingsPage()),
-                    );
-                    if (changed == true) setState(() {});
-                  },
+                  onTap: _openPrayerSettings,
+                ),
+                SettingsSwitch(
+                  icon: CupertinoIcons.bell,
+                  title: 'Prayer alerts',
+                  subtitle: settings.prayer == null
+                      ? 'Set your location first'
+                      : settings.prayer!.alerts.enabled
+                          ? 'On · ${settings.prayer!.alerts.beforeMinutes} min before each prayer'
+                          : 'Off',
+                  value: settings.prayer?.alerts.enabled ?? false,
+                  onChanged: _busy ? (_) {} : _togglePrayerAlerts,
+                ),
+                SettingsTile(
+                  icon: CupertinoIcons.sun_max,
+                  title: "Today's prayer times",
+                  subtitle: 'Next prayer, Qibla and Ramadan timings',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const SalahPage()),
+                  ),
+                ),
+                const SizedBox(height: 22),
+                const SettingsGroupLabel('CONTENT & PRACTICE'),
+                SettingsTile(
+                  icon: CupertinoIcons.book,
+                  title: 'Qur\'an khatm plan',
+                  subtitle: 'Set a target and track your pages',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const KhatmPage()),
+                  ),
+                ),
+                SettingsTile(
+                  icon: CupertinoIcons.sun_max,
+                  title: 'Daily adhkar',
+                  subtitle: 'Morning, evening and post-salah remembrance',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const AdhkarPage()),
+                  ),
+                ),
+                SettingsTile(
+                  icon: CupertinoIcons.book_circle,
+                  title: 'Hadith library',
+                  subtitle: 'Browse collections and search narrations',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const HadithPage()),
+                  ),
+                ),
+                SettingsTile(
+                  icon: CupertinoIcons.hand_thumbsup,
+                  title: 'Du\'a collection',
+                  subtitle: 'Sourced supplications for everyday moments',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const DuaPage()),
+                  ),
+                ),
+                SettingsTile(
+                  icon: CupertinoIcons.bell,
+                  title: 'Notifications',
+                  subtitle: 'Prayer, adhkar and account updates',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const NotificationsPage()),
+                  ),
                 ),
                 const SizedBox(height: 22),
                 SettingsGroupLabel(strings.about),
@@ -322,6 +445,12 @@ class _SettingsPageState extends State<SettingsPage> {
                         'Qur\'an text: QuranEnc.com. Hadith: Sunnah.com and HadeethEnc.com. '
                         'Content is shown verbatim with source credit.',
                   ),
+                ),
+                SettingsTile(
+                  icon: CupertinoIcons.check_mark_circled,
+                  title: 'Data sources & credits',
+                  subtitle: 'Who provides the text and recitations',
+                  onTap: _showSources,
                 ),
                 SettingsTile(
                   icon: CupertinoIcons.doc_text,
