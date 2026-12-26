@@ -352,11 +352,41 @@ class _QuranReaderPageState extends State<QuranReaderPage> {
   Set<int> _bookmarks = {};
   int? _selectedAyah;
 
+  bool _followingNextSurah = false;
+
   @override
   void initState() {
     super.initState();
     _selectedAyah = widget.initialAyah;
+    _audio.addListener(_onAudioChanged);
     _future = _load(saveProgressOnOpen: true);
+  }
+
+  @override
+  void dispose() {
+    _audio.removeListener(_onAudioChanged);
+    super.dispose();
+  }
+
+  /// When a full-surah recitation finishes and the shared player moves on to
+  /// the next surah, follow it with the reader instead of showing old text.
+  void _onAudioChanged() {
+    if (!mounted || _followingNextSurah) return;
+    final current = _audio.surahNumber;
+    if (current == 0 || current == widget.surah.number) return;
+    if (!_audio.hasCurrent && !_audio.playing && !_audio.loading) return;
+    _followingNextSurah = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      try {
+        final next = await _quran.surah(current);
+        if (!mounted) return;
+        await Navigator.of(context).pushReplacement(
+          MaterialPageRoute(builder: (_) => QuranReaderPage(surah: next)),
+        );
+      } catch (_) {
+        _followingNextSurah = false;
+      }
+    });
   }
 
   Future<_ReaderData> _load({bool saveProgressOnOpen = false}) async {
@@ -408,6 +438,7 @@ class _QuranReaderPageState extends State<QuranReaderPage> {
     _audio.configure(
       surahNumber: widget.surah.number,
       surahName: widget.surah.name,
+      surahArabicName: widget.surah.arabicName,
       ayahs: ayahs,
       reciters: reciters,
       preferredReciterId: QuranPrefs.reciterId,

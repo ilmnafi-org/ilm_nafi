@@ -321,36 +321,38 @@ class _NowPlayingCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final canStep = audio.hasCurrent && !audio.loading;
+    final hasError = audio.error != null;
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 15, 16, 15),
+      padding: const EdgeInsets.fromLTRB(18, 17, 18, 16),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(26),
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF175B51), AppColors.deepForest],
+          colors: [Color(0xFF175B51), AppColors.deepForest, Color(0xFF0B312D)],
         ),
         boxShadow: [
           BoxShadow(
-            color: AppColors.deepForest.withValues(alpha: .18),
-            blurRadius: 18,
-            offset: const Offset(0, 8),
+            color: AppColors.deepForest.withValues(alpha: .22),
+            blurRadius: 22,
+            offset: const Offset(0, 10),
           ),
         ],
       ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
           Container(
-            width: 38,
-            height: 38,
+            width: 50,
+            height: 50,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: AppColors.gold.withValues(alpha: .18),
+              color: AppColors.gold.withValues(alpha: .16),
               shape: BoxShape.circle,
+              border: Border.all(color: AppColors.gold.withValues(alpha: .35)),
             ),
-            child: const Icon(CupertinoIcons.music_note_2, color: AppColors.gold, size: 18),
+            child: const Icon(CupertinoIcons.music_note_2, color: AppColors.gold, size: 22),
           ),
-          const SizedBox(width: 11),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               const Text('NOW PLAYING',
@@ -358,34 +360,66 @@ class _NowPlayingCard extends StatelessWidget {
                       color: AppColors.gold,
                       fontSize: 9,
                       fontWeight: FontWeight.w800,
-                      letterSpacing: 1.3)),
-              const SizedBox(height: 3),
+                      letterSpacing: 1.4)),
+              const SizedBox(height: 4),
               Text('Surah ${audio.surahName}',
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                      color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 2),
-              Text(audio.reciter.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: AppColors.mint, fontSize: 11.5)),
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      height: 1.12,
+                      letterSpacing: -.3)),
+              const SizedBox(height: 4),
+              Row(children: [
+                const Icon(CupertinoIcons.mic_fill, color: AppColors.mint, size: 11),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(audio.reciter.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: AppColors.mint, fontSize: 11.5)),
+                ),
+              ]),
             ]),
           ),
+          if (audio.surahArabicName.isNotEmpty) ...[
+            const SizedBox(width: 8),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 66),
+              child: Text(
+                audio.surahArabicName,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textDirection: TextDirection.rtl,
+                textAlign: TextAlign.right,
+                style: const TextStyle(
+                  fontFamily: 'Amiri',
+                  color: Colors.white,
+                  fontSize: 17,
+                  height: 1.35,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
         ]),
-        const SizedBox(height: 12),
-        Row(children: [
+        const SizedBox(height: 16),
+        _HomeAudioProgress(audio: audio),
+        const SizedBox(height: 14),
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
           _PlayerIconButton(
             tooltip: audio.isChapter ? 'Rewind 10 seconds' : 'Previous ayah',
             icon: CupertinoIcons.backward_end_fill,
-            size: 34,
+            size: 40,
             enabled: canStep,
             onTap: audio.skipPrevious,
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 18),
           SizedBox(
-            width: 44,
-            height: 44,
+            width: 54,
+            height: 54,
             child: Material(
               color: AppColors.gold,
               shape: const CircleBorder(),
@@ -395,45 +429,43 @@ class _NowPlayingCard extends StatelessWidget {
                 child: Center(
                   child: audio.loading
                       ? const SizedBox(
-                          width: 18,
-                          height: 18,
+                          width: 20,
+                          height: 20,
                           child: CircularProgressIndicator(
-                              strokeWidth: 2.1, color: AppColors.deepForest),
+                              strokeWidth: 2.2, color: AppColors.deepForest),
                         )
                       : Icon(
                           audio.playing ? CupertinoIcons.pause_fill : CupertinoIcons.play_fill,
                           color: AppColors.deepForest,
-                          size: 21,
+                          size: 25,
                         ),
                 ),
               ),
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 18),
           _PlayerIconButton(
             tooltip: audio.isChapter ? 'Forward 10 seconds' : 'Next ayah',
             icon: CupertinoIcons.forward_end_fill,
-            size: 34,
+            size: 40,
             enabled: canStep,
             onTap: audio.skipNext,
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              audio.statusLabel,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: audio.error != null ? const Color(0xFFFFB4A8) : Colors.white70,
-                fontSize: 11,
-                height: 1.3,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
         ]),
-        const SizedBox(height: 10),
-        _HomeAudioProgress(audio: audio),
+        const SizedBox(height: 11),
+        Text(
+          audio.stateLabel,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: hasError ? const Color(0xFFFFB4A8) : Colors.white70,
+            fontSize: 10.5,
+            height: 1.35,
+            fontWeight: FontWeight.w600,
+            letterSpacing: .1,
+          ),
+        ),
       ]),
     );
   }
@@ -468,7 +500,7 @@ class _PlayerIconButton extends StatelessWidget {
               onTap: enabled ? onTap : null,
               child: Icon(
                 icon,
-                size: 17,
+                size: 19,
                 color: enabled ? Colors.white : Colors.white30,
               ),
             ),
@@ -482,14 +514,28 @@ class _HomeAudioProgress extends StatelessWidget {
 
   final QuranAudioController audio;
 
+  static String _duration(Duration value) {
+    final minutes = value.inMinutes;
+    final seconds = value.inSeconds.remainder(60).toString().padLeft(2, '0');
+    return '$minutes:$seconds';
+  }
+
   @override
   Widget build(BuildContext context) {
     final track = Colors.white.withValues(alpha: .16);
     if (!audio.hasCurrent) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(4),
-        child: Container(height: 4, color: track),
-      );
+      return Column(children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(4),
+          child: Container(height: 5, color: track),
+        ),
+        const SizedBox(height: 7),
+        const Row(children: [
+          Text('0:00', style: TextStyle(color: Colors.white60, fontSize: 10)),
+          Spacer(),
+          Text('0:00', style: TextStyle(color: Colors.white60, fontSize: 10)),
+        ]),
+      ]);
     }
     return StreamBuilder<Duration?>(
       stream: audio.durationStream,
@@ -502,15 +548,25 @@ class _HomeAudioProgress extends StatelessWidget {
             final total = duration.inMilliseconds;
             final value =
                 total > 0 ? (position.inMilliseconds / total).clamp(0.0, 1.0) : 0.0;
-            return ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: LinearProgressIndicator(
-                value: value.toDouble(),
-                minHeight: 4,
-                backgroundColor: track,
-                color: AppColors.gold,
+            return Column(children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: value.toDouble(),
+                  minHeight: 5,
+                  backgroundColor: track,
+                  color: AppColors.gold,
+                ),
               ),
-            );
+              const SizedBox(height: 7),
+              Row(children: [
+                Text(_duration(position),
+                    style: const TextStyle(color: Colors.white60, fontSize: 10)),
+                const Spacer(),
+                Text(_duration(duration),
+                    style: const TextStyle(color: Colors.white60, fontSize: 10)),
+              ]),
+            ]);
           },
         );
       },

@@ -95,7 +95,11 @@ expanded player adds a seek slider and current/total time.
 
 Playback uses an app-wide audio controller, so recitation keeps playing when
 you leave the reader for other tabs; the Home overview shows a now-playing card
-with play/pause, previous/next and progress while a surah is active.
+with surah/reciter details, Arabic name, elapsed/total time, play/pause,
+previous/next and progress while a surah is active. When a full-surah file
+finishes, playback automatically continues with the next surah (wrapping from
+114 back to 1) using the same reciter, and the reader follows along if it is
+open.
 
 If that catalogue is empty or unreachable, the app falls back to
 `GET /quran/reciters` with ayah-by-ayah audio from

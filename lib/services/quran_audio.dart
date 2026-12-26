@@ -25,13 +25,17 @@ class QuranAudioController extends ChangeNotifier {
   List<Ayah> _ayahs = const [];
   int _surahNumber = 0;
   String _surahName = '';
+  String _surahArabicName = '';
   int _index = -1;
   int _requestSerial = 0;
   bool _loading = false;
   bool _playing = false;
   bool _intendPlay = false;
+  bool _advancing = false;
   bool _disposed = false;
   String? _error;
+
+  Future<List<Surah>>? _surahsFuture;
 
   /// API-provided audio per surah/reciter, cached for the session.
   final Map<String, Future<Map<int, String>>> _audioMaps = {};
@@ -53,6 +57,20 @@ class QuranAudioController extends ChangeNotifier {
       !isChapter && _index >= 0 && _index < _ayahs.length ? _ayahs[_index].ayahNumber : null;
   int get surahNumber => _surahNumber;
   String get surahName => _surahName.isEmpty ? 'Surah $_surahNumber' : _surahName;
+  String get surahArabicName => _surahArabicName;
+
+  /// Short status line for the home now-playing card.
+  String get stateLabel {
+    if (_error != null) return _error!;
+    if (_loading) return 'Loading recitation…';
+    if (!hasCurrent) return 'Ready to play';
+    if (isChapter) {
+      final state = _playing ? 'Playing' : 'Paused';
+      return '$state · Surah $_surahNumber of 114';
+    }
+    final number = _ayahs[_index].ayahNumber;
+    return '${_playing ? 'Playing' : 'Paused'} · Ayah $number';
+  }
 
   String get statusLabel {
     if (_error != null) return _error!;
@@ -76,13 +94,17 @@ class QuranAudioController extends ChangeNotifier {
     required List<Ayah> ayahs,
     required List<QuranReciter> reciters,
     String? surahName,
+    String? surahArabicName,
     String? preferredReciterId,
   }) {
     if (_disposed) return;
-    final sameSurah = _surahNumber == surahNumber && _ayahs.length == ayahs.length;
+    final sameSurah = _surahNumber == surahNumber &&
+        (isChapter || _ayahs.length == ayahs.length);
     _surahNumber = surahNumber;
     if (surahName != null && surahName.isNotEmpty) _surahName = surahName;
+    if (surahArabicName != null) _surahArabicName = surahArabicName;
     _ayahs = ayahs;
+    _prefetchSurahs();
     if (reciters.isNotEmpty) {
       _reciters = reciters;
       if (preferredReciterId != null) {
@@ -170,10 +192,14 @@ class QuranAudioController extends ChangeNotifier {
     if (_disposed) return;
     if (state.processingState == ProcessingState.completed) {
       if (isChapter) {
-        if (_playing || _intendPlay) {
-          _playing = false;
-          _intendPlay = false;
-          notifyListeners();
+        if (_advancing) return;
+        final shouldAdvance = _intendPlay || _playing;
+        _playing = false;
+        _intendPlay = false;
+        notifyListeners();
+        if (shouldAdvance) {
+          _advancing = true;
+          unawaited(_playNextSurah().whenComplete(() => _advancing = false));
         }
         return;
       }
@@ -194,6 +220,57 @@ class QuranAudioController extends ChangeNotifier {
       _playing = nowPlaying;
       notifyListeners();
     }
+  }
+
+  void _prefetchSurahs() {
+    _surahsFuture ??= QuranService().surahs().catchError((Object _) => <Surah>[]);
+  }
+
+  /// After a full-surah file finishes, move on to the next surah (wrapping
+  /// from 114 back to 1) using the same reciter and keep playing.
+  Future<void> _playNextSurah() async {
+    final from = _surahNumber;
+    if (from == 0 || _disposed) return;
+    final nextNumber = from >= 114 ? 1 : from + 1;
+    _prefetchSurahs();
+    List<Surah> catalogue = const [];
+    try {
+      catalogue = await _surahsFuture!;
+    } catch (_) {}
+    if (_disposed || _surahNumber != from) return;
+
+    Surah? nextSurah;
+    for (final surah in catalogue) {
+      if (surah.number == nextNumber) {
+        nextSurah = surah;
+        break;
+      }
+    }
+    var nextAyahs = const <Ayah>[];
+    if (!isChapter) {
+      try {
+        nextAyahs = await QuranService().ayahs(nextSurah?.id ?? nextNumber);
+      } catch (_) {
+        if (_disposed || _surahNumber != from) return;
+        _playing = false;
+        _intendPlay = false;
+        _error = 'Could not load the next surah. Tap play to try again.';
+        notifyListeners();
+        return;
+      }
+      if (_disposed || _surahNumber != from) return;
+    }
+
+    _surahNumber = nextNumber;
+    _surahName = (nextSurah != null && nextSurah.name.isNotEmpty)
+        ? nextSurah.name
+        : 'Surah $nextNumber';
+    _surahArabicName = nextSurah?.arabicName ?? '';
+    _ayahs = nextAyahs;
+    _index = -1;
+    _error = null;
+    _warmAudio(_reciter);
+    await playAyah(0);
   }
 
   Future<void> playAyah(int index) async {
@@ -235,6 +312,7 @@ class QuranAudioController extends ChangeNotifier {
       return;
     }
     if (_player.playing) {
+      _intendPlay = false;
       await _player.pause();
       return;
     }
