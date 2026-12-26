@@ -346,7 +346,7 @@ class QuranReaderPage extends StatefulWidget {
 
 class _QuranReaderPageState extends State<QuranReaderPage> {
   final _quran = const QuranService();
-  final _audio = QuranAudioController();
+  final _audio = QuranAudioController.shared;
   late Future<_ReaderData> _future;
   bool _showTranslation = true;
   Set<int> _bookmarks = {};
@@ -357,12 +357,6 @@ class _QuranReaderPageState extends State<QuranReaderPage> {
     super.initState();
     _selectedAyah = widget.initialAyah;
     _future = _load(saveProgressOnOpen: true);
-  }
-
-  @override
-  void dispose() {
-    _audio.dispose();
-    super.dispose();
   }
 
   Future<_ReaderData> _load({bool saveProgressOnOpen = false}) async {

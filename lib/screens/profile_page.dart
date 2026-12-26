@@ -84,9 +84,7 @@ class ProfilePage extends StatelessWidget {
                   icon: CupertinoIcons.location,
                   title: 'Prayer location & alerts',
                   subtitle: 'City, calculation method and adhan alerts',
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const PrayerSettingsPage()),
-                  ),
+                  onTap: () => showPrayerSettingsSheet(context),
                 ),
                 ProfileTile(
                   icon: CupertinoIcons.book,

@@ -13,8 +13,20 @@ import '../widgets/async_view.dart';
 /// The API refuses to compute prayer times without an IANA timezone, and it
 /// refuses to fire alerts if the timezone would be wrong, so this form always
 /// sends both coordinates and a zone.
+/// Opens the prayer settings form as a draggable bottom panel.
+Future<bool?> showPrayerSettingsSheet(BuildContext context) =>
+    showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => const PrayerSettingsPage(asSheet: true),
+    );
+
 class PrayerSettingsPage extends StatefulWidget {
-  const PrayerSettingsPage({super.key});
+  const PrayerSettingsPage({super.key, this.asSheet = false});
+
+  final bool asSheet;
 
   @override
   State<PrayerSettingsPage> createState() => _PrayerSettingsPageState();
@@ -140,22 +152,7 @@ class _PrayerSettingsPageState extends State<PrayerSettingsPage> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        backgroundColor: AppColors.cream,
-        appBar: AppBar(
-          backgroundColor: AppColors.cream,
-          surfaceTintColor: Colors.transparent,
-          elevation: 0,
-          leading: IconButton(
-            onPressed: () => Navigator.pop(context),
-            icon: const Icon(CupertinoIcons.chevron_left, color: AppColors.ink),
-          ),
-          title: const Text('Prayer settings',
-              style: TextStyle(color: AppColors.ink, fontSize: 19, fontWeight: FontWeight.w800)),
-          centerTitle: true,
-        ),
-        body: ListView(
+  Widget _form() => ListView(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
           children: [
             const _GroupLabel('LOCATION'),
@@ -301,8 +298,78 @@ class _PrayerSettingsPageState extends State<PrayerSettingsPage> {
               ),
             ),
           ],
+        );
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.asSheet) {
+      return Scaffold(
+        backgroundColor: AppColors.cream,
+        appBar: AppBar(
+          backgroundColor: AppColors.cream,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          leading: IconButton(
+            onPressed: () => Navigator.pop(context),
+            icon: const Icon(CupertinoIcons.chevron_left, color: AppColors.ink),
+          ),
+          title: const Text('Prayer settings',
+              style: TextStyle(color: AppColors.ink, fontSize: 19, fontWeight: FontWeight.w800)),
+          centerTitle: true,
         ),
+        body: _form(),
       );
+    }
+    final media = MediaQuery.of(context);
+    final available = media.size.height - media.viewInsets.bottom;
+    return Padding(
+      padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
+      child: SizedBox(
+        height: available * .92,
+        child: Container(
+          decoration: const BoxDecoration(
+            color: AppColors.cream,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              const SizedBox(height: 10),
+              Container(
+                width: 42,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFD8CCB4),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 10, 4),
+                child: Row(
+                  children: [
+                    const Expanded(
+                      child: Text('Prayer settings',
+                          style: TextStyle(
+                              color: AppColors.ink,
+                              fontSize: 19,
+                              fontWeight: FontWeight.w800)),
+                    ),
+                    IconButton(
+                      tooltip: 'Close',
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(CupertinoIcons.xmark, color: AppColors.ink),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(child: _form()),
+              const SafeArea(top: false, child: SizedBox(height: 4)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _Card extends StatelessWidget {

@@ -36,9 +36,10 @@ message}}`, which `lib/core/api_client.dart` unwraps into either data or an
 
 - **Auth** — register (name/email/password, terms), sign in, forgot password,
   email-verification resend, inline error mapping from API codes.
-- **Home** — next prayer from saved settings, adhkar/khatm progress, continue
-  reading, scholarship preview, du'a of the day, hadith of the day, quick links,
-  unread notification badge.
+- **Home** — next prayer from saved settings, a now-playing card while Qur'an
+  recitation is active, adhkar/khatm progress, continue reading, scholarship
+  preview, du'a of the day, hadith of the day, quick links, unread notification
+  badge.
 - **Qur'an** — 114 surahs from the API, search, continue-reading, reader with
   Arabic (Hafs), QuranEnc translation/tafsir picker (en/ar/fr/yo/ha),
   per-ayah bookmarks, reading progress, source attribution shown with the text.
@@ -62,7 +63,7 @@ message}}`, which `lib/core/api_client.dart` unwraps into either data or an
 - **Notifications** — inbox, mark read / read all, deep links to prayer/adhkar.
 - **Profile / Settings** — display name (moderated), email verification,
   sessions list, password reset email, timezone, explicit-content filter,
-  prayer location/calculation/alerts, prayer times, Qur'an khatm, adhkar,
+  prayer location/calculation/alerts (opened as a bottom panel), prayer times, Qur'an khatm, adhkar,
   hadith library, du'a collection, notifications, data sources & credits,
   sign out, delete account.
 - **Prayer times** — countdown to the next prayer, Qibla bearing compass,
@@ -91,6 +92,10 @@ and cached for the session. The picker shows the full catalogue with search by
 name, style and qira'ah. Full-surah playback uses previous/next as ±10 second
 skips; ayah-by-ayah fallback moves between verses and auto-advances. The
 expanded player adds a seek slider and current/total time.
+
+Playback uses an app-wide audio controller, so recitation keeps playing when
+you leave the reader for other tabs; the Home overview shows a now-playing card
+with play/pause, previous/next and progress while a surah is active.
 
 If that catalogue is empty or unreachable, the app falls back to
 `GET /quran/reciters` with ayah-by-ayah audio from

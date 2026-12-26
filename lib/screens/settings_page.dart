@@ -124,9 +124,7 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> _openPrayerSettings() async {
-    final changed = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => const PrayerSettingsPage()),
-    );
+    final changed = await showPrayerSettingsSheet(context);
     if (changed == true && mounted) setState(() {});
   }
 

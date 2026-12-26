@@ -11,6 +11,7 @@ import '../services/adhkar_service.dart';
 import '../services/content_service.dart';
 import '../services/hadith_service.dart';
 import '../services/prayer_service.dart';
+import '../services/quran_audio.dart';
 import '../services/quran_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/brand_logo.dart';
@@ -226,6 +227,7 @@ class _HomePageState extends State<_HomePage> {
                       child: _HomePrayerCard(key: prayerKey),
                     ),
                   ),
+                  const _NowPlayingSection(),
                   Reveal(
                     delay: const Duration(milliseconds: 150),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -288,6 +290,232 @@ class _HomePageState extends State<_HomePage> {
           },
         ),
       );
+}
+
+class _NowPlayingSection extends StatelessWidget {
+  const _NowPlayingSection();
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: QuranAudioController.shared,
+        builder: (context, _) {
+          final audio = QuranAudioController.shared;
+          final active = audio.hasCurrent ||
+              audio.playing ||
+              audio.loading ||
+              audio.error != null;
+          if (!active) return const SizedBox.shrink();
+          return Padding(
+            padding: const EdgeInsets.only(top: 16),
+            child: _NowPlayingCard(audio: audio),
+          );
+        },
+      );
+}
+
+class _NowPlayingCard extends StatelessWidget {
+  const _NowPlayingCard({required this.audio});
+
+  final QuranAudioController audio;
+
+  @override
+  Widget build(BuildContext context) {
+    final canStep = audio.hasCurrent && !audio.loading;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 15, 16, 15),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF175B51), AppColors.deepForest],
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.deepForest.withValues(alpha: .18),
+            blurRadius: 18,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Container(
+            width: 38,
+            height: 38,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: AppColors.gold.withValues(alpha: .18),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(CupertinoIcons.music_note_2, color: AppColors.gold, size: 18),
+          ),
+          const SizedBox(width: 11),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('NOW PLAYING',
+                  style: TextStyle(
+                      color: AppColors.gold,
+                      fontSize: 9,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.3)),
+              const SizedBox(height: 3),
+              Text('Surah ${audio.surahName}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                      color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 2),
+              Text(audio.reciter.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: AppColors.mint, fontSize: 11.5)),
+            ]),
+          ),
+        ]),
+        const SizedBox(height: 12),
+        Row(children: [
+          _PlayerIconButton(
+            tooltip: audio.isChapter ? 'Rewind 10 seconds' : 'Previous ayah',
+            icon: CupertinoIcons.backward_end_fill,
+            size: 34,
+            enabled: canStep,
+            onTap: audio.skipPrevious,
+          ),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 44,
+            height: 44,
+            child: Material(
+              color: AppColors.gold,
+              shape: const CircleBorder(),
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: audio.toggle,
+                child: Center(
+                  child: audio.loading
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2.1, color: AppColors.deepForest),
+                        )
+                      : Icon(
+                          audio.playing ? CupertinoIcons.pause_fill : CupertinoIcons.play_fill,
+                          color: AppColors.deepForest,
+                          size: 21,
+                        ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          _PlayerIconButton(
+            tooltip: audio.isChapter ? 'Forward 10 seconds' : 'Next ayah',
+            icon: CupertinoIcons.forward_end_fill,
+            size: 34,
+            enabled: canStep,
+            onTap: audio.skipNext,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              audio.statusLabel,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: audio.error != null ? const Color(0xFFFFB4A8) : Colors.white70,
+                fontSize: 11,
+                height: 1.3,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ]),
+        const SizedBox(height: 10),
+        _HomeAudioProgress(audio: audio),
+      ]),
+    );
+  }
+}
+
+class _PlayerIconButton extends StatelessWidget {
+  const _PlayerIconButton({
+    required this.tooltip,
+    required this.icon,
+    required this.size,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final double size;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+        message: tooltip,
+        child: SizedBox(
+          width: size,
+          height: size,
+          child: Material(
+            color: Colors.white.withValues(alpha: .10),
+            shape: const CircleBorder(),
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: enabled ? onTap : null,
+              child: Icon(
+                icon,
+                size: 17,
+                color: enabled ? Colors.white : Colors.white30,
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+class _HomeAudioProgress extends StatelessWidget {
+  const _HomeAudioProgress({required this.audio});
+
+  final QuranAudioController audio;
+
+  @override
+  Widget build(BuildContext context) {
+    final track = Colors.white.withValues(alpha: .16);
+    if (!audio.hasCurrent) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(4),
+        child: Container(height: 4, color: track),
+      );
+    }
+    return StreamBuilder<Duration?>(
+      stream: audio.durationStream,
+      builder: (context, durationSnapshot) {
+        final duration = durationSnapshot.data ?? Duration.zero;
+        return StreamBuilder<Duration>(
+          stream: audio.positionStream,
+          builder: (context, positionSnapshot) {
+            final position = positionSnapshot.data ?? Duration.zero;
+            final total = duration.inMilliseconds;
+            final value =
+                total > 0 ? (position.inMilliseconds / total).clamp(0.0, 1.0) : 0.0;
+            return ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                value: value.toDouble(),
+                minHeight: 4,
+                backgroundColor: track,
+                color: AppColors.gold,
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
 }
 
 class _BellButton extends StatelessWidget {
@@ -360,9 +588,7 @@ class _HomePrayerCardState extends State<_HomePrayerCard> {
       });
 
   Future<void> _openSettings() async {
-    final changed = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => const PrayerSettingsPage()),
-    );
+    final changed = await showPrayerSettingsSheet(context);
     if (!mounted) return;
     if (changed == true) _reload();
   }

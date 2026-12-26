@@ -14,6 +14,9 @@ class QuranAudioController extends ChangeNotifier {
     _stateSub = _player.playerStateStream.listen(_onPlayerState);
   }
 
+  /// App-wide player so recitation keeps going when the reader is closed.
+  static final QuranAudioController shared = QuranAudioController();
+
   final AudioPlayer _player = AudioPlayer();
   late final StreamSubscription<PlayerState> _stateSub;
 
