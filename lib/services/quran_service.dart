@@ -169,6 +169,54 @@ class QuranService {
     return fallbackReciters;
   }
 
+  /// Full-surah reciter catalogue from `/quran/audio/chapter-reciters`: the
+  /// Quran Foundation chapter reciters merged with the MP3Quran.net catalogue.
+  Future<List<QuranReciter>> chapterReciters() async {
+    final data = await _api.get('/quran/audio/chapter-reciters', auth: false);
+    final items = <QuranReciter>[];
+    final seen = <int>{};
+    for (final raw in asList(data)) {
+      final json = asMap(raw);
+      final name = asString(json['name']) ?? '';
+      // `/quran/audio/chapter/{surah}?reciter=` expects the catalogue `id`
+      // (for Quran Foundation chapter reciters `reciter_id` is a different
+      // mapping id and collides between recitations).
+      final apiId = asInt(json['id'], asInt(json['reciter_id']));
+      if (name.isEmpty || apiId == 0 || !seen.add(apiId)) continue;
+      if (json.containsKey('is_active') && !asBool(json['is_active'], true)) {
+        continue;
+      }
+      items.add(QuranReciter(
+        id: 'chapter-$apiId',
+        name: name,
+        arabicName: asString(json['arabic_name']) ?? '',
+        style: asString(json['description']) ??
+            asString(json['style']) ??
+            'Recitation',
+        directory: asString(json['identifier']) ?? '',
+        apiId: apiId,
+        audioType: 'chapter',
+        qirat: asString(json['qirat']) ?? '',
+        source: asString(json['source']) ?? asString(json['provider']) ?? '',
+      ));
+    }
+    return items;
+  }
+
+  /// Playable audio URL for a full surah from a chapter reciter.
+  Future<String> chapterAudio(int surahId, int reciterId) async {
+    final data = await _api.get(
+      '/quran/audio/chapter/$surahId',
+      query: {'reciter': reciterId},
+      auth: false,
+    );
+    final url = (asString(asMap(data)['audio_url']) ?? '').trim();
+    if (url.isEmpty) {
+      throw StateError('No audio URL for surah $surahId');
+    }
+    return url;
+  }
+
   /// Per-ayah audio URLs for one reciter and surah, as served by the API
   /// (Quran Foundation). Keyed by ayah number.
   Future<Map<int, String>> surahAudio(int surahId, int reciterId) async {

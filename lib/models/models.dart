@@ -577,6 +577,9 @@ class QuranReciter {
     this.directory = '',
     this.baseUrl,
     this.apiId,
+    this.audioType = 'ayah',
+    this.qirat = '',
+    this.source = '',
   });
 
   final String id;
@@ -586,9 +589,17 @@ class QuranReciter {
   final String directory;
   final String? baseUrl;
 
-  /// The API's reciter id used by `GET /quran/audio/surah/{surah}?reciter=`.
-  /// Null for the curated everyayah.json fallbacks.
+  /// The API's reciter id: `?reciter=` for `/quran/audio/chapter/{surah}`
+  /// when [audioType] is `chapter`, or `/quran/audio/surah/{surah}` when it is
+  /// `ayah`. Null for the curated everyayah.com fallbacks.
   final int? apiId;
+
+  /// `chapter` plays one file per surah; `ayah` plays per-ayah audio.
+  final String audioType;
+  final String qirat;
+  final String source;
+
+  bool get isChapter => audioType == 'chapter';
 
   /// Direct everyayah.com ayah URL, used for the curated fallback reciters.
   String ayahUrl(int surah, int ayah) {

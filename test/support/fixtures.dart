@@ -394,6 +394,41 @@ FakeHandler defaultFakeHandler({
       }
       if (path == '/quran/reciters') return [];
       if (path == '/quran/audio/surah/112') return [];
+      if (path == '/quran/audio/chapter-reciters') {
+        return [
+          {
+            'id': 1,
+            'reciter_id': 1,
+            'name': 'Abdul Basit Abdul Samad',
+            'style': 'Mujawwad',
+            'qirat': 'Hafs',
+            'description': 'Mujawwad · Hafs',
+            'audio_type': 'chapter',
+            'source': 'quran_foundation',
+            'provider': 'quran_foundation',
+            'is_active': 1,
+          },
+          {
+            'id': 100001,
+            'reciter_id': 100001,
+            'name': 'Ibrahim Al-Akdar',
+            'style': 'Murattal',
+            'qirat': 'Hafs',
+            'description': 'Murattal',
+            'audio_type': 'chapter',
+            'source': 'mp3quran',
+            'provider': 'mp3quran',
+            'is_active': 1,
+          },
+        ];
+      }
+      if (path == '/quran/audio/chapter/112') {
+        return {
+          'reciter_id': 1,
+          'surah_id': 112,
+          'audio_url': 'https://download.quranicaudio.com/qdc/abdul_basit_mujawwad/112.mp3',
+        };
+      }
       if (path == '/quran/khatm') {
         return {
           'plan': khatmEmpty ? null : khatmPlanJson(finished: khatmFinished),

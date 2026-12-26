@@ -41,8 +41,8 @@ message}}`, which `lib/core/api_client.dart` unwraps into either data or an
 - **Qur'an** — 114 surahs from the API, search, continue-reading, reader with
   Arabic (Hafs), QuranEnc translation/tafsir picker (en/ar/fr/yo/ha),
   per-ayah bookmarks, reading progress, source attribution shown with the text.
-  The reader renders a mushaf-style page (bundled Amiri/AmiriQuran fonts, drawn
-  frame and ornaments) and plays ayah-by-ayah recitation with a reciter picker.
+  The reader lists each ayah with its translation, bookmarks and reading
+  progress, and plays full-surah recitation with a searchable reciter picker.
 - **Practice** — adhkar today, khatm, prayer times, Ramadan suhoor/iftar.
 - **Learn** — hadith, adhkar, du'a, prayer, khatm, scholarships.
 - **Hadith** — collections → books → server-paginated narrations → detail,
@@ -74,26 +74,28 @@ Ilm Nafi never translates, summarises or paraphrases published Islamic text.
 
 ## Recitation audio
 
-The reciter catalogue comes from `GET /quran/reciters`. Each entry carries the
-API reciter id, so per-ayah audio is resolved from
-`GET /quran/audio/surah/{surah}?reciter={id}` (Quran Foundation URLs) and cached
-for the session. The reader prefetches the surah's audio index as soon as it
-opens, plays ayah by ayah and advances automatically.
+The main reciter catalogue comes from `GET /quran/audio/chapter-reciters`,
+which returns every full-surah reciter on the backend (Quran Foundation and
+MP3Quran.net — 200+ entries). Each entry carries the reciter id used by
+`GET /quran/audio/chapter/{surah}?reciter={id}`; the playback URL is prefetched
+and cached for the session. The picker shows the full catalogue with search by
+name, style and qira'ah.
 
-If the API catalogue is ever empty or unreachable, the app falls back to a
-curated everyayah.com list (Alafasy, Abdul Basit, As-Sudais, Al-Minshawi,
-Al-Husary, Maher Al Muaiqly, Yasir Al-Dosari) using
-`https://everyayah.com/data/<directory>/<SSS><AAA>.mp3`, so listening keeps
-working without an app update.
+If that catalogue is empty or unreachable, the app falls back to
+`GET /quran/reciters` with ayah-by-ayah audio from
+`GET /quran/audio/surah/{surah}?reciter={id}`, then to a curated everyayah.com
+list (Alafasy, Abdul Basit, As-Sudais, Al-Minshawi, Al-Husary, Maher Al
+Muaiqly, Yasir Al-Dosari) using
+`https://everyayah.com/data/<directory>/<SSS><AAA>.mp3`.
 
 ## Typography and licences
 
 - `assets/fonts/Amiri-Regular.ttf` and `assets/fonts/AmiriQuran-Regular.ttf` are
-  used for Arabic text and the mushaf page. Both are licensed under the SIL Open
-  Font License 1.1; the licence files live next to the fonts in `assets/fonts/`.
-- The mushaf frame, ornaments and adhkar topic illustrations are drawn in code
-  (`lib/widgets/mushaf.dart`, `lib/screens/adhkar_page.dart`), so they stay sharp
-  on every screen density and add no image payload.
+  used for Arabic text. Both are licensed under the SIL Open Font License 1.1;
+  the licence files live next to the fonts in `assets/fonts/`.
+- The adhkar topic illustrations are drawn in code
+  (`lib/widgets/topic_art.dart`), so they stay sharp on every screen density
+  and add no image payload.
 
 ## Requirements
 

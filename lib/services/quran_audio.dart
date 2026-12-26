@@ -6,8 +6,9 @@ import 'package:just_audio/just_audio.dart';
 import '../models/models.dart';
 import 'quran_service.dart';
 
-/// Streams ayah-by-ayah recitation for the Qur'an reader and advances through
-/// the surah automatically. UI listens with [ListenableBuilder].
+/// Streams Qur'an recitation for the reader. Full-surah (chapter) reciters from
+/// `/quran/audio/chapter-reciters` play one file per surah; ayah reciters play
+/// ayah by ayah and advance automatically. UI listens with [ListenableBuilder].
 class QuranAudioController extends ChangeNotifier {
   QuranAudioController() {
     _stateSub = _player.playerStateStream.listen(_onPlayerState);
@@ -20,6 +21,7 @@ class QuranAudioController extends ChangeNotifier {
   QuranReciter _reciter = QuranService.fallbackReciters.first;
   List<Ayah> _ayahs = const [];
   int _surahNumber = 0;
+  String _surahName = '';
   int _index = -1;
   int _requestSerial = 0;
   bool _loading = false;
@@ -28,26 +30,34 @@ class QuranAudioController extends ChangeNotifier {
   bool _disposed = false;
   String? _error;
 
-  /// API-provided ayah audio per `surah/reciter`, cached for the session.
+  /// API-provided audio per surah/reciter, cached for the session.
   final Map<String, Future<Map<int, String>>> _audioMaps = {};
+  final Map<String, Future<String>> _chapterAudio = {};
 
   List<QuranReciter> get reciters => _reciters;
   QuranReciter get reciter => _reciter;
+  bool get isChapter => _reciter.isChapter;
   Stream<Duration> get positionStream => _player.positionStream;
   Stream<Duration?> get durationStream => _player.durationStream;
   bool get loading => _loading;
   bool get playing => _playing;
   String? get error => _error;
   int get currentIndex => _index;
-  bool get hasCurrent => _index >= 0 && _index < _ayahs.length;
-  bool get hasNext => _index + 1 < _ayahs.length;
-  bool get hasPrevious => _index > 0;
-  int? get currentAyahNumber => hasCurrent ? _ayahs[_index].ayahNumber : null;
+  bool get hasCurrent => isChapter ? _index >= 0 : (_index >= 0 && _index < _ayahs.length);
+  bool get hasNext => !isChapter && _index + 1 < _ayahs.length;
+  bool get hasPrevious => !isChapter && _index > 0;
+  int? get currentAyahNumber =>
+      !isChapter && _index >= 0 && _index < _ayahs.length ? _ayahs[_index].ayahNumber : null;
   int get surahNumber => _surahNumber;
 
   String get statusLabel {
     if (_error != null) return _error!;
     if (_loading) return 'Loading recitation…';
+    if (isChapter) {
+      final name = _surahName.isEmpty ? 'Surah $_surahNumber' : _surahName;
+      if (hasCurrent) return _playing ? '$name · playing' : '$name · paused';
+      return 'Tap play to hear $name';
+    }
     if (hasCurrent) {
       final number = _ayahs[_index].ayahNumber;
       return _playing ? 'Ayah $number · playing' : 'Ayah $number · paused';
@@ -61,11 +71,13 @@ class QuranAudioController extends ChangeNotifier {
     required int surahNumber,
     required List<Ayah> ayahs,
     required List<QuranReciter> reciters,
+    String? surahName,
     String? preferredReciterId,
   }) {
     if (_disposed) return;
     final sameSurah = _surahNumber == surahNumber && _ayahs.length == ayahs.length;
     _surahNumber = surahNumber;
+    if (surahName != null && surahName.isNotEmpty) _surahName = surahName;
     _ayahs = ayahs;
     if (reciters.isNotEmpty) {
       _reciters = reciters;
@@ -91,22 +103,47 @@ class QuranAudioController extends ChangeNotifier {
 
   String _audioKey(QuranReciter reciter) => '$_surahNumber/${reciter.apiId ?? reciter.id}';
 
-  /// Starts loading the API audio index for the current surah/reciter in the
+  /// Starts loading the audio URL/index for the current surah/reciter in the
   /// background so the first tap plays immediately.
   void _warmAudio(QuranReciter reciter) {
     final apiId = reciter.apiId;
-    if (_disposed || apiId == null || _surahNumber == 0 || _ayahs.isEmpty) return;
+    if (_disposed || apiId == null || _surahNumber == 0) return;
+    if (reciter.isChapter) {
+      _chapterAudio.putIfAbsent(
+        _audioKey(reciter),
+        () => QuranService().chapterAudio(_surahNumber, apiId),
+      );
+      return;
+    }
+    if (_ayahs.isEmpty) return;
     _audioMaps.putIfAbsent(
       _audioKey(reciter),
       () => QuranService().surahAudio(_surahNumber, apiId),
     );
   }
 
-  /// Resolves the playable URL for one ayah. API reciters use the Quran
-  /// Foundation audio index; the curated fallbacks use everyayah.com directly.
-  Future<String> _urlFor(QuranReciter reciter, Ayah ayah) async {
+  /// Resolves the playable URL for one ayah. Chapter reciters use a single
+  /// full-surah file; ayah reciters use the per-ayah audio index; the curated
+  /// fallbacks use everyayah.com directly.
+  Future<String> _urlFor(QuranReciter reciter, Ayah? ayah) async {
     final apiId = reciter.apiId;
-    if (apiId == null) return reciter.ayahUrl(_surahNumber, ayah.ayahNumber);
+    if (reciter.isChapter) {
+      if (apiId == null) throw StateError('Chapter recorder has no API id');
+      final key = _audioKey(reciter);
+      final future = _chapterAudio.putIfAbsent(
+        key,
+        () => QuranService().chapterAudio(_surahNumber, apiId),
+      );
+      try {
+        return await future;
+      } catch (_) {
+        _chapterAudio.remove(key);
+        rethrow;
+      }
+    }
+    final target = ayah ?? (_ayahs.isNotEmpty ? _ayahs.first : null);
+    if (target == null) throw StateError('No ayah loaded');
+    if (apiId == null) return reciter.ayahUrl(_surahNumber, target.ayahNumber);
     final key = _audioKey(reciter);
     final future = _audioMaps.putIfAbsent(
       key,
@@ -114,9 +151,9 @@ class QuranAudioController extends ChangeNotifier {
     );
     try {
       final urls = await future;
-      final url = urls[ayah.ayahNumber];
+      final url = urls[target.ayahNumber];
       if (url == null) {
-        throw StateError('No audio for ayah ${ayah.ayahNumber}');
+        throw StateError('No audio for ayah ${target.ayahNumber}');
       }
       return url;
     } catch (_) {
@@ -128,6 +165,14 @@ class QuranAudioController extends ChangeNotifier {
   void _onPlayerState(PlayerState state) {
     if (_disposed) return;
     if (state.processingState == ProcessingState.completed) {
+      if (isChapter) {
+        if (_playing || _intendPlay) {
+          _playing = false;
+          _intendPlay = false;
+          notifyListeners();
+        }
+        return;
+      }
       final wasPlaying = _playing;
       _playing = false;
       if (wasPlaying || _intendPlay) notifyListeners();
@@ -148,10 +193,11 @@ class QuranAudioController extends ChangeNotifier {
   }
 
   Future<void> playAyah(int index) async {
-    if (_disposed || index < 0 || index >= _ayahs.length) return;
+    if (_disposed) return;
+    if (!isChapter && (index < 0 || index >= _ayahs.length)) return;
     final serial = ++_requestSerial;
-    final ayah = _ayahs[index];
-    _index = index;
+    final ayah = isChapter ? null : _ayahs[index];
+    _index = isChapter ? 0 : index;
     _intendPlay = true;
     _loading = true;
     _error = null;
@@ -207,7 +253,7 @@ class QuranAudioController extends ChangeNotifier {
   }
 
   Future<void> next() async {
-    if (_disposed) return;
+    if (_disposed || isChapter) return;
     if (!hasCurrent) {
       if (_ayahs.isNotEmpty) await playAyah(0);
       return;
@@ -216,17 +262,19 @@ class QuranAudioController extends ChangeNotifier {
   }
 
   Future<void> previous() async {
-    if (_disposed || !hasCurrent) return;
+    if (_disposed || isChapter || !hasCurrent) return;
     if (_index > 0) await playAyah(_index - 1);
   }
 
   Future<void> selectReciter(QuranReciter value) async {
     if (_disposed || value.id == _reciter.id) return;
+    final wasStarted = hasCurrent;
     _reciter = value;
     _error = null;
+    if (wasStarted) _index = -1;
     _warmAudio(value);
-    if (hasCurrent) {
-      await playAyah(_index);
+    if (wasStarted) {
+      await playAyah(0);
     } else {
       notifyListeners();
     }

@@ -91,7 +91,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('mushaf reader and reciter picker render at 320dp', (tester) async {
+  testWidgets('quran reader and reciter picker render at 320dp', (tester) async {
     await launchApp(tester, size: const Size(320, 700));
     await openTab(tester, "Qur'an");
 
@@ -102,16 +102,16 @@ void main() {
     expect(find.text('SURAH 112'), findsOneWidget);
     expect(find.textContaining('قُلْ هُوَ'), findsOneWidget);
     expect(find.textContaining('Say, "He is Allah'), findsOneWidget);
+    expect(find.text('Abdul Basit Abdul Samad'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    // Reciter list comes from the curated everyayah catalogue when the API
-    // returns an empty list.
-    await tester.tap(find.text('Mishary Rashid Alafasy').last);
+    // The full chapter-reciter catalogue is listed in the picker.
+    await tester.tap(find.byTooltip('Choose reciter'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
     expect(find.text('Reciter'), findsWidgets);
-    expect(find.text('Abdul Basit Abdul Samad'), findsOneWidget);
+    expect(find.text('Ibrahim Al-Akdar'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
