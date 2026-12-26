@@ -9,6 +9,8 @@ import '../widgets/async_view.dart';
 import '../widgets/content_widgets.dart';
 import '../widgets/topic_art.dart';
 import 'adhkar_category_page.dart';
+import 'library_page.dart';
+import 'reminders_page.dart';
 
 /// Adhkar hub: today's progress plus the API's themed groups. Each group opens
 /// the list of categories inside it, and each category the remembrance itself.
@@ -33,6 +35,14 @@ class _AdhkarHome {
 class _AdhkarPageState extends State<AdhkarPage> {
   final _adhkar = const AdhkarService();
   late final Future<_AdhkarHome> _future = _load();
+  final _search = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   Future<_AdhkarHome> _load() async {
     try {
@@ -65,7 +75,23 @@ class _AdhkarPageState extends State<AdhkarPage> {
           load: () => _future,
           loadingLabel: 'Loading adhkar',
           isEmpty: (data) => !data.isGrouped && data.categories.isEmpty,
-          builder: (context, data, refresh) => RefreshIndicator(
+          builder: (context, data, refresh) {
+            final query = _query.trim().toLowerCase();
+            final groups = query.isEmpty
+                ? data.groups
+                : data.groups
+                    .where((group) =>
+                        group.name.toLowerCase().contains(query) ||
+                        group.arabicName.contains(query))
+                    .toList();
+            final categories = query.isEmpty
+                ? data.categories
+                : data.categories
+                    .where((category) =>
+                        category.name.toLowerCase().contains(query) ||
+                        category.arabicName.contains(query))
+                    .toList();
+            return RefreshIndicator(
             color: AppColors.forest,
             onRefresh: refresh,
             child: ListView(
@@ -84,11 +110,44 @@ class _AdhkarPageState extends State<AdhkarPage> {
                             fontWeight: FontWeight.w800,
                             letterSpacing: -.5)),
                   ),
+                  IconButton(
+                    tooltip: 'Saved adhkar',
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const LibraryPage()),
+                    ),
+                    icon: const Icon(CupertinoIcons.heart, color: AppColors.forest),
+                  ),
+                  IconButton(
+                    tooltip: 'Reminders',
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const RemindersPage()),
+                    ),
+                    icon: const Icon(CupertinoIcons.bell, color: AppColors.forest),
+                  ),
                 ]),
                 const SizedBox(height: 10),
                 const Text('Daily remembrance, counted as you go.',
                     style: TextStyle(color: AppColors.muted, fontSize: 14, height: 1.4)),
-                const SizedBox(height: 18),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: _search,
+                  onChanged: (value) => setState(() => _query = value),
+                  decoration: InputDecoration(
+                    hintText: 'Search adhkar topics',
+                    prefixIcon: const Icon(CupertinoIcons.search),
+                    suffixIcon: _query.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: 'Clear',
+                            onPressed: () {
+                              _search.clear();
+                              setState(() => _query = '');
+                            },
+                            icon: const Icon(CupertinoIcons.xmark_circle_fill),
+                          ),
+                  ),
+                ),
+                const SizedBox(height: 16),
                 const AdhkarTodayCard(),
                 const SizedBox(height: 24),
                 const ContentSectionHeader(title: 'Topics'),
@@ -100,6 +159,11 @@ class _AdhkarPageState extends State<AdhkarPage> {
                   style: const TextStyle(color: AppColors.muted, fontSize: 12.5, height: 1.4),
                 ),
                 const SizedBox(height: 14),
+                if ((data.isGrouped ? groups : categories).isEmpty && query.isNotEmpty)
+                  const EmptyHint(
+                      message: 'No adhkar topic matches that search.',
+                      icon: CupertinoIcons.search)
+                else
                 LayoutBuilder(
                   builder: (context, constraints) {
                     final columns = constraints.maxWidth >= 560 ? 3 : 2;
@@ -110,7 +174,7 @@ class _AdhkarPageState extends State<AdhkarPage> {
                       shrinkWrap: true,
                       physics: const NeverScrollableScrollPhysics(),
                       padding: EdgeInsets.zero,
-                      itemCount: data.isGrouped ? data.groups.length : data.categories.length,
+                      itemCount: data.isGrouped ? groups.length : categories.length,
                       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                         crossAxisCount: columns,
                         crossAxisSpacing: spacing,
@@ -119,7 +183,7 @@ class _AdhkarPageState extends State<AdhkarPage> {
                       ),
                       itemBuilder: (context, index) {
                         if (data.isGrouped) {
-                          final group = data.groups[index];
+                          final group = groups[index];
                           return _AdhkarTopicCard(
                             title: group.name,
                             arabic: group.arabicName,
@@ -129,7 +193,7 @@ class _AdhkarPageState extends State<AdhkarPage> {
                             onTap: () => _openGroup(group),
                           );
                         }
-                        final category = data.categories[index];
+                        final category = categories[index];
                         return _AdhkarTopicCard(
                           title: Formats.titleCase(category.name),
                           arabic: category.arabicName,
@@ -143,7 +207,8 @@ class _AdhkarPageState extends State<AdhkarPage> {
                 ),
               ],
             ),
-          ),
+          );
+          },
         ),
       );
 }

@@ -3,6 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/formatters.dart';
+import '../core/local_data.dart';
+import '../core/reminders.dart';
+import '../core/share_utils.dart';
+import '../core/snapshots.dart';
 import '../models/models.dart';
 import '../services/content_service.dart';
 import '../theme/app_colors.dart';
@@ -302,26 +306,69 @@ class _ScholarshipTile extends StatelessWidget {
   }
 }
 
-class ScholarshipDetailPage extends StatelessWidget {
+class ScholarshipDetailPage extends StatefulWidget {
   const ScholarshipDetailPage({super.key, required this.scholarship});
 
   final Scholarship scholarship;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  State<ScholarshipDetailPage> createState() => _ScholarshipDetailPageState();
+}
+
+class _ScholarshipDetailPageState extends State<ScholarshipDetailPage> {
+  Scholarship get scholarship => widget.scholarship;
+
+  Future<void> _toggleSave() async {
+    LocalData.instance.toggleScholarship(scholarshipSnapshot(scholarship));
+    await RemindersService.instance.syncFromPrefs();
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _share() async {
+    final buffer = StringBuffer()
+      ..writeln(scholarship.title)
+      ..writeln('${scholarship.provider} · ${scholarship.hostCountry}')
+      ..writeln()
+      ..writeln(scholarship.fundingSummary)
+      ..writeln()
+      ..writeln('Deadline: ${scholarship.deadlineText}')
+      ..writeln()
+      ..write('Source: ${scholarship.sourceName}\n${scholarship.officialUrl}');
+    await shareText(buffer.toString(), subject: scholarship.title);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final saved = LocalData.instance.isScholarshipSaved(scholarship.id);
+    return Scaffold(
+      backgroundColor: AppColors.cream,
+      appBar: AppBar(
         backgroundColor: AppColors.cream,
-        appBar: AppBar(
-          backgroundColor: AppColors.cream,
-          surfaceTintColor: Colors.transparent,
-          elevation: 0,
-          leading: IconButton(
-            onPressed: () => Navigator.pop(context),
-            icon: const Icon(CupertinoIcons.chevron_left, color: AppColors.ink),
-          ),
-          title: const Text('Scholarship',
-              style: TextStyle(color: AppColors.ink, fontSize: 17, fontWeight: FontWeight.w800)),
-          centerTitle: true,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        leading: IconButton(
+          onPressed: () => Navigator.pop(context),
+          icon: const Icon(CupertinoIcons.chevron_left, color: AppColors.ink),
         ),
+        title: const Text('Scholarship',
+            style: TextStyle(color: AppColors.ink, fontSize: 17, fontWeight: FontWeight.w800)),
+        centerTitle: true,
+        actions: [
+          IconButton(
+            tooltip: saved ? 'Remove from saved' : 'Save scholarship',
+            onPressed: _toggleSave,
+            icon: Icon(
+              saved ? CupertinoIcons.bookmark_solid : CupertinoIcons.bookmark,
+              color: saved ? AppColors.gold : AppColors.ink,
+            ),
+          ),
+          IconButton(
+            tooltip: 'Share',
+            onPressed: _share,
+            icon: const Icon(CupertinoIcons.share, color: AppColors.ink),
+          ),
+        ],
+      ),
         body: ListView(
           padding: const EdgeInsets.fromLTRB(20, 6, 20, 34),
           children: [
@@ -394,6 +441,7 @@ class ScholarshipDetailPage extends StatelessWidget {
           ],
         ),
       );
+  }
 }
 
 class _Section extends StatelessWidget {

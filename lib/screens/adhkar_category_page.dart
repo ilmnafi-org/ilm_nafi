@@ -2,10 +2,14 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../core/formatters.dart';
+import '../core/local_data.dart';
+import '../core/share_utils.dart';
+import '../core/snapshots.dart';
 import '../models/models.dart';
 import '../services/adhkar_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/async_view.dart';
+import '../widgets/audio_clip_button.dart';
 import '../widgets/content_widgets.dart';
 
 /// The remembrances inside one adhkar category, with repeat counters that are
@@ -23,6 +27,31 @@ class _AdhkarCategoryPageState extends State<AdhkarCategoryPage> {
   final _adhkar = const AdhkarService();
   final Map<int, int> _counts = {};
   final Set<int> _busy = {};
+  final _search = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  Future<void> _share(Dhikr dhikr) async {
+    final buffer = StringBuffer()
+      ..writeln(dhikr.title ?? 'Dhikr')
+      ..writeln()
+      ..writeln(dhikr.arabicText)
+      ..writeln();
+    if (dhikr.transliteration != null && dhikr.transliteration!.trim().isNotEmpty) {
+      buffer.writeln(dhikr.transliteration);
+      buffer.writeln();
+    }
+    buffer
+      ..writeln(dhikr.translation)
+      ..writeln()
+      ..write('Source: Hisnul Muslim, via Ilm Nafi');
+    await shareText(buffer.toString(), subject: dhikr.title ?? 'Dhikr');
+  }
 
   Future<void> _mark(Dhikr dhikr) async {
     if (_busy.contains(dhikr.id)) return;
@@ -49,8 +78,17 @@ class _AdhkarCategoryPageState extends State<AdhkarCategoryPage> {
           load: () => _adhkar.adhkarForCategory(widget.category.id),
           loadingLabel: 'Loading adhkar',
           isEmpty: (data) => data.isEmpty,
-          builder: (context, items, refresh) {
-            final completed = items.where(_isDone).length;
+          builder: (context, allItems, refresh) {
+            final query = _query.trim().toLowerCase();
+            final items = query.isEmpty
+                ? allItems
+                : allItems
+                    .where((item) =>
+                        (item.title ?? '').toLowerCase().contains(query) ||
+                        item.translation.toLowerCase().contains(query) ||
+                        item.transliteration?.toLowerCase().contains(query) == true)
+                    .toList();
+            final completed = allItems.where(_isDone).length;
             return RefreshIndicator(
               color: AppColors.forest,
               onRefresh: refresh,
@@ -84,15 +122,46 @@ class _AdhkarCategoryPageState extends State<AdhkarCategoryPage> {
                     Text(widget.category.description,
                         style: const TextStyle(color: AppColors.muted, fontSize: 12.5, height: 1.45)),
                   ],
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _search,
+                    onChanged: (value) => setState(() => _query = value),
+                    decoration: InputDecoration(
+                      hintText: 'Search in this category',
+                      isDense: true,
+                      prefixIcon: const Icon(CupertinoIcons.search, size: 18),
+                      suffixIcon: _query.isEmpty
+                          ? null
+                          : IconButton(
+                              tooltip: 'Clear',
+                              onPressed: () {
+                                _search.clear();
+                                setState(() => _query = '');
+                              },
+                              icon: const Icon(CupertinoIcons.xmark_circle_fill, size: 18),
+                            ),
+                    ),
+                  ),
                   const SizedBox(height: 14),
-                  _ProgressStrip(completed: completed, total: items.length),
+                  _ProgressStrip(completed: completed, total: allItems.length),
                   const SizedBox(height: 14),
-                  ...items.map((dhikr) => _DhikrCard(
-                        dhikr: dhikr,
-                        count: _counts[dhikr.id] ?? 0,
-                        busy: _busy.contains(dhikr.id),
-                        onMark: () => _mark(dhikr),
-                      )),
+                  if (items.isEmpty)
+                    const EmptyHint(
+                        message: 'No dhikr in this category matches that search.',
+                        icon: CupertinoIcons.search)
+                  else
+                    ...items.map((dhikr) => _DhikrCard(
+                          dhikr: dhikr,
+                          count: _counts[dhikr.id] ?? 0,
+                          busy: _busy.contains(dhikr.id),
+                          favourite: LocalData.instance.isAdhkarFavourite(dhikr.id),
+                          onMark: () => _mark(dhikr),
+                          onFavourite: () {
+                            LocalData.instance.toggleAdhkarFavourite(dhikrSnapshot(dhikr));
+                            setState(() {});
+                          },
+                          onShare: () => _share(dhikr),
+                        )),
                 ],
               ),
             );
@@ -149,13 +218,19 @@ class _DhikrCard extends StatelessWidget {
     required this.dhikr,
     required this.count,
     required this.busy,
+    required this.favourite,
     required this.onMark,
+    required this.onFavourite,
+    required this.onShare,
   });
 
   final Dhikr dhikr;
   final int count;
   final bool busy;
+  final bool favourite;
   final VoidCallback onMark;
+  final VoidCallback onFavourite;
+  final VoidCallback onShare;
 
   @override
   Widget build(BuildContext context) {
@@ -213,29 +288,54 @@ class _DhikrCard extends StatelessWidget {
         const SizedBox(height: 10),
         Text(dhikr.translation,
             style: const TextStyle(color: AppColors.ink, fontSize: 13.5, height: 1.5)),
-        const SizedBox(height: 14),
-        Row(children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-            decoration: BoxDecoration(
-              color: complete ? AppColors.forest : AppColors.surface,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: complete ? AppColors.forest : AppColors.line),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 4,
+          runSpacing: 2,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+              decoration: BoxDecoration(
+                color: complete ? AppColors.forest : AppColors.surface,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: complete ? AppColors.forest : AppColors.line),
+              ),
+              child: Text('$count / ${dhikr.repeatCount}',
+                  style: TextStyle(
+                      color: complete ? Colors.white : AppColors.forest,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800)),
             ),
-            child: Text('$count / ${dhikr.repeatCount}',
-                style: TextStyle(
-                    color: complete ? Colors.white : AppColors.forest,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800)),
-          ),
-          const Spacer(),
-          FilledButton(
+            if (dhikr.audioUrl != null && dhikr.audioUrl!.trim().isNotEmpty)
+              AudioClipButton(url: dhikr.audioUrl!, id: dhikr.id),
+            IconButton(
+              tooltip: favourite ? 'Remove from library' : 'Save to library',
+              visualDensity: VisualDensity.compact,
+              onPressed: onFavourite,
+              icon: Icon(
+                favourite ? CupertinoIcons.heart_fill : CupertinoIcons.heart,
+                size: 18,
+                color: favourite ? AppColors.coral : AppColors.muted,
+              ),
+            ),
+            IconButton(
+              tooltip: 'Share dhikr',
+              visualDensity: VisualDensity.compact,
+              onPressed: onShare,
+              icon: const Icon(CupertinoIcons.share, size: 17, color: AppColors.muted),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton(
             onPressed: busy ? null : onMark,
             style: FilledButton.styleFrom(
               backgroundColor: complete ? AppColors.mist : AppColors.forest,
               foregroundColor: complete ? AppColors.forest : Colors.white,
-              minimumSize: const Size(110, 40),
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              minimumSize: const Size.fromHeight(42),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             ),
             child: busy
@@ -244,7 +344,7 @@ class _DhikrCard extends StatelessWidget {
                 : Text(complete ? 'Recited' : 'Mark recited',
                     style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
           ),
-        ]),
+        ),
       ]),
     );
   }

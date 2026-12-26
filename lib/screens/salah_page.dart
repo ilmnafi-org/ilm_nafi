@@ -5,6 +5,8 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../core/formatters.dart';
+import '../core/local_data.dart';
+import '../core/reminders.dart';
 import '../core/session.dart';
 import '../models/models.dart';
 import '../services/prayer_service.dart';
@@ -13,6 +15,8 @@ import '../widgets/async_view.dart';
 import '../widgets/content_widgets.dart';
 import 'adhkar_page.dart';
 import 'prayer_settings_page.dart';
+import 'prayer_tools.dart';
+import 'reminders_page.dart';
 
 class _SalahData {
   const _SalahData({required this.times, this.ramadan});
@@ -56,13 +60,24 @@ class _SalahPageState extends State<SalahPage> {
   }
 
   Future<_SalahData> _load() async {
-    final times = await _prayer.todayResolved();
+    PrayerTimes times;
+    try {
+      times = await _prayer.todayResolved();
+      LocalData.instance.cachePrayerTimes(times.toJson());
+    } catch (_) {
+      final cached = LocalData.instance.cachedPrayerTimes;
+      if (cached == null) rethrow;
+      times = PrayerTimes.fromJson(cached);
+    }
     _remaining = times.next?.inSeconds ?? 0;
-
-    RamadanTimes? ramadan;
     final settings = SessionController.instance.settings;
     final prayer = settings.prayer;
     final timezone = settings.timezone;
+    unawaited(RemindersService.instance.schedulePrayerAlerts(
+      times,
+      beforeMinutes: prayer?.alerts.beforeMinutes ?? 0,
+    ));
+    RamadanTimes? ramadan;
     if (prayer != null && prayer.hasLocation && timezone != null) {
       try {
         ramadan = await _prayer.ramadan(
@@ -125,13 +140,17 @@ class _SalahPageState extends State<SalahPage> {
                       padding: const EdgeInsets.fromLTRB(20, 7, 20, 32),
                       children: [
                         Text(
-                          'TODAY · ${Formats.dayLabel(DateTime.now()).toUpperCase()}',
+                          'TODAY · ${hijriToday().toUpperCase()}',
                           style: const TextStyle(
                               color: AppColors.muted,
                               fontSize: 10,
                               fontWeight: FontWeight.w800,
                               letterSpacing: 1.2),
                         ),
+                        const SizedBox(height: 4),
+                        Text(Formats.dayLabel(DateTime.now()),
+                            style: const TextStyle(
+                                color: AppColors.muted, fontSize: 11.5)),
                         const SizedBox(height: 7),
                         const Text('Keep the prayer close.',
                             style: TextStyle(
@@ -143,7 +162,13 @@ class _SalahPageState extends State<SalahPage> {
                         _NextPrayerCard(next: next, remaining: _remaining, timezone: times.timezone),
                         const SizedBox(height: 14),
                         if (prayer != null && prayer.hasLocation)
-                          _QiblaCard(latitude: prayer.latitude, longitude: prayer.longitude),
+                          _QiblaCard(
+                            latitude: prayer.latitude,
+                            longitude: prayer.longitude,
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute(builder: (_) => const QiblaPage()),
+                            ),
+                          ),
                         if (data.ramadan != null) ...[
                           const SizedBox(height: 14),
                           _RamadanCard(data: data.ramadan!),
@@ -163,6 +188,10 @@ class _SalahPageState extends State<SalahPage> {
                           next: next,
                           nextIndex: nextIndex,
                         ),
+                        const SizedBox(height: 20),
+                        const ContentSectionHeader(title: 'Prayer tools'),
+                        const SizedBox(height: 10),
+                        _PrayerToolsGrid(),
                         const SizedBox(height: 20),
                         const ContentSectionHeader(title: 'Prayer setup'),
                         const SizedBox(height: 10),
@@ -362,10 +391,15 @@ class _NextPrayerCard extends StatelessWidget {
 }
 
 class _QiblaCard extends StatelessWidget {
-  const _QiblaCard({required this.latitude, required this.longitude});
+  const _QiblaCard({
+    required this.latitude,
+    required this.longitude,
+    required this.onTap,
+  });
 
   final double latitude;
   final double longitude;
+  final VoidCallback onTap;
 
   static double _bearing(double lat, double lng) {
     const kaabaLat = 21.4225;
@@ -381,7 +415,9 @@ class _QiblaCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bearing = _bearing(latitude, longitude);
-    return Container(
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       decoration: BoxDecoration(
         color: AppColors.surface,
@@ -403,12 +439,13 @@ class _QiblaCard extends StatelessWidget {
             Text('${bearing.round()}° from North',
                 style: const TextStyle(color: AppColors.ink, fontSize: 19, fontWeight: FontWeight.w800)),
             const SizedBox(height: 3),
-            const Text('Facing the Ka\'bah from your saved location.',
+            const Text('Tap for the full-screen compass with calibration.',
                 style: TextStyle(color: AppColors.muted, fontSize: 11.5, height: 1.35)),
           ]),
         ),
+        const Icon(CupertinoIcons.chevron_right, color: AppColors.muted, size: 16),
       ]),
-    );
+    ));
   }
 }
 
@@ -605,6 +642,166 @@ class _InfoCard extends StatelessWidget {
         ),
         child: Column(children: children),
       );
+}
+
+class _PrayerToolsGrid extends StatelessWidget {
+  const _PrayerToolsGrid();
+
+  @override
+  Widget build(BuildContext context) {
+    final tools = <_Tool>[
+      _Tool(
+        icon: CupertinoIcons.calendar,
+        color: AppColors.coral,
+        title: 'Monthly timetable',
+        subtitle: 'Fajr to Isha for the month',
+        open: (_) => const MonthlyPrayerPage(),
+      ),
+      _Tool(
+        icon: CupertinoIcons.timer,
+        color: AppColors.gold,
+        title: 'Countdown',
+        subtitle: 'Mosque-style next prayer',
+        open: (_) => const PrayerCountdownPage(),
+      ),
+      _Tool(
+        icon: CupertinoIcons.compass,
+        color: AppColors.forest,
+        title: 'Qibla compass',
+        subtitle: 'With calibration guidance',
+        open: (_) => const QiblaPage(),
+      ),
+      _Tool(
+        icon: CupertinoIcons.check_mark_circled,
+        color: AppColors.forest,
+        title: 'Prayer log',
+        subtitle: 'Mark and track each salah',
+        open: (_) => const PrayerLogPage(),
+      ),
+      _Tool(
+        icon: CupertinoIcons.moon_stars,
+        color: AppColors.coral,
+        title: 'Ramadan calendar',
+        subtitle: 'Suhoor, iftar and fasting',
+        open: (_) => const RamadanPage(),
+      ),
+      _Tool(
+        icon: CupertinoIcons.location,
+        color: AppColors.gold,
+        title: 'Saved locations',
+        subtitle: 'Switch between cities',
+        open: (_) => const SavedLocationsPage(),
+      ),
+      _Tool(
+        icon: CupertinoIcons.bell,
+        color: AppColors.forest,
+        title: 'Reminders',
+        subtitle: 'Adhan, adhkar and hadith',
+        open: (_) => const RemindersPage(),
+      ),
+      _Tool(
+        icon: CupertinoIcons.slider_horizontal_3,
+        color: AppColors.coral,
+        title: 'Prayer settings',
+        subtitle: 'Location and calculation',
+        sheet: true,
+        open: (_) => const SizedBox.shrink(),
+      ),
+    ];
+    return LayoutBuilder(builder: (context, constraints) {
+      final columns = constraints.maxWidth >= 520 ? 3 : 2;
+      const spacing = 10.0;
+      final width = (constraints.maxWidth - spacing * (columns - 1)) / columns;
+      return GridView.builder(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        itemCount: tools.length,
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: columns,
+          crossAxisSpacing: spacing,
+          mainAxisSpacing: spacing,
+          mainAxisExtent: width < 160 ? 92 : 96,
+        ),
+        itemBuilder: (context, index) {
+          final tool = tools[index];
+          return Material(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(16),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () async {
+                if (tool.sheet) {
+                  await showPrayerSettingsSheet(context);
+                  return;
+                }
+                await Navigator.of(context)
+                    .push(MaterialPageRoute(builder: tool.open));
+              },
+              child: Container(
+                padding: const EdgeInsets.all(11),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppColors.line),
+                ),
+                child: Row(children: [
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: tool.color.withValues(alpha: .13),
+                      borderRadius: BorderRadius.circular(11),
+                    ),
+                    child: Icon(tool.icon, color: tool.color, size: 17),
+                  ),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(tool.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                color: AppColors.ink,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w800,
+                                height: 1.2)),
+                        const SizedBox(height: 3),
+                        Text(tool.subtitle,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                color: AppColors.muted, fontSize: 9, height: 1.2)),
+                      ],
+                    ),
+                  ),
+                ]),
+              ),
+            ),
+          );
+        },
+      );
+    });
+  }
+}
+
+class _Tool {
+  const _Tool({
+    required this.icon,
+    required this.color,
+    required this.title,
+    required this.subtitle,
+    required this.open,
+    this.sheet = false,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String subtitle;
+  final WidgetBuilder open;
+  final bool sheet;
 }
 
 class _PostSalahCard extends StatelessWidget {

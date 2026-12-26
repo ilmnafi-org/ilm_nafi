@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../core/api_exception.dart';
+import '../core/local_data.dart';
 import '../core/session.dart';
 import '../models/models.dart';
 import '../services/adhkar_service.dart';
@@ -14,8 +15,13 @@ import 'dua_page.dart';
 import 'edit_profile_page.dart';
 import 'hadith_page.dart';
 import 'khatm_page.dart';
+import 'library_page.dart';
 import 'notifications_page.dart';
 import 'prayer_settings_page.dart';
+import 'prayer_tools.dart';
+import 'quran_playlists_page.dart';
+import 'reading_plan_page.dart';
+import 'reminders_page.dart';
 import 'salah_page.dart';
 import 'settings_page.dart';
 
@@ -25,7 +31,7 @@ class ProfilePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ContentScaffold(
         child: AnimatedBuilder(
-          animation: SessionController.instance,
+          animation: Listenable.merge([SessionController.instance, LocalData.instance]),
           builder: (context, _) {
             final user = SessionController.instance.user;
             return ListView(
@@ -53,15 +59,34 @@ class ProfilePage extends StatelessWidget {
                 const ContentSectionHeader(title: 'Your progress'),
                 const SizedBox(height: 12),
                 const _ProgressCard(),
+                const SizedBox(height: 12),
+                const _StreakCard(),
                 const SizedBox(height: 26),
                 const ContentSectionHeader(title: 'Saved & settings'),
                 const SizedBox(height: 10),
                 ProfileTile(
-                  icon: CupertinoIcons.book,
-                  title: 'Qur\'an khatm',
-                  subtitle: 'Track a plan to complete the Qur\'an',
+                  icon: CupertinoIcons.folder,
+                  title: 'My library',
+                  subtitle: 'Saved hadith, du\'a, scholarships and notes',
                   onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const KhatmPage()),
+                    MaterialPageRoute(builder: (_) => const LibraryPage()),
+                  ),
+                ),
+                ProfileTile(
+                  icon: CupertinoIcons.book_circle,
+                  title: 'Reading plan',
+                  subtitle:
+                      '${LocalData.instance.dailyVerseGoal} verses a day · ${LocalData.instance.readingStreak} day streak',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const ReadingPlanPage()),
+                  ),
+                ),
+                ProfileTile(
+                  icon: CupertinoIcons.music_albums,
+                  title: 'Qur\'an playlists',
+                  subtitle: 'Queue surahs for continuous recitation',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const QuranPlaylistsPage()),
                   ),
                 ),
                 ProfileTile(
@@ -78,6 +103,46 @@ class ProfilePage extends StatelessWidget {
                   subtitle: 'Today\'s schedule and Qibla direction',
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(builder: (_) => const SalahPage()),
+                  ),
+                ),
+                ProfileTile(
+                  icon: CupertinoIcons.check_mark_circled,
+                  title: 'Prayer log',
+                  subtitle: 'Track the prayers you have prayed',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const PrayerLogPage()),
+                  ),
+                ),
+                ProfileTile(
+                  icon: CupertinoIcons.location,
+                  title: 'Saved locations',
+                  subtitle: 'Switch between the cities you pray in',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const SavedLocationsPage()),
+                  ),
+                ),
+                ProfileTile(
+                  icon: CupertinoIcons.moon_stars,
+                  title: 'Ramadan calendar',
+                  subtitle: 'Suhoor, iftar and fasting tracker',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const RamadanPage()),
+                  ),
+                ),
+                ProfileTile(
+                  icon: CupertinoIcons.bell,
+                  title: 'Reminders',
+                  subtitle: 'Adhkar, hadith and prayer alerts',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const RemindersPage()),
+                  ),
+                ),
+                ProfileTile(
+                  icon: CupertinoIcons.book,
+                  title: 'Qur\'an khatm',
+                  subtitle: 'Track a plan to complete the Qur\'an',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const KhatmPage()),
                   ),
                 ),
                 ProfileTile(
@@ -246,6 +311,66 @@ class _VerifyBannerState extends State<_VerifyBanner> {
                 style: const TextStyle(
                     color: AppColors.forest, fontSize: 12, fontWeight: FontWeight.w800)),
           ),
+        ]),
+      );
+}
+
+class _StreakCard extends StatelessWidget {
+  const _StreakCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final data = LocalData.instance;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(15, 13, 15, 13),
+      decoration: BoxDecoration(
+        color: AppColors.deepForest,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('YOUR RHYTHM',
+            style: TextStyle(
+                color: AppColors.gold,
+                fontSize: 9,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 1.2)),
+        const SizedBox(height: 12),
+        Row(children: [
+          _StreakStat(value: '${data.readingStreak}', label: 'reading streak'),
+          _StreakStat(value: '${data.todayVerses}', label: 'verses today'),
+          _StreakStat(value: '${data.prayerStreak}', label: 'prayer streak'),
+          _StreakStat(value: '${data.fastingStreak}', label: 'fasting streak'),
+        ]),
+        if (data.totalVerses > 0) ...[
+          const SizedBox(height: 10),
+          Text('${data.totalVerses} verses recorded over ${data.totalDaysRead} days.',
+              style: const TextStyle(color: Colors.white54, fontSize: 10.5)),
+        ],
+      ]),
+    );
+  }
+}
+
+class _StreakStat extends StatelessWidget {
+  const _StreakStat({required this.value, required this.label});
+
+  final String value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Expanded(
+        child: Column(children: [
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(value,
+                style: const TextStyle(
+                    color: AppColors.gold, fontSize: 18, fontWeight: FontWeight.w800)),
+          ),
+          const SizedBox(height: 2),
+          Text(label,
+              maxLines: 2,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white60, fontSize: 8.5, height: 1.2)),
         ]),
       );
 }

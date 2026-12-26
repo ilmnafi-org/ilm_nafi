@@ -2,7 +2,11 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:just_audio_background/just_audio_background.dart';
 
+import 'core/app_lock.dart';
+import 'core/local_data.dart';
+import 'core/reminders.dart';
 import 'core/session.dart';
 import 'i18n/app_language.dart';
 import 'screens/auth_screen.dart';
@@ -10,8 +14,22 @@ import 'screens/app_shell.dart';
 import 'theme/app_colors.dart';
 import 'widgets/brand_logo.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await LocalData.instance.ensureLoaded();
+  try {
+    await JustAudioBackground.init(
+      androidNotificationChannelId: 'com.example.ilm_nafi.audio',
+      androidNotificationChannelName: 'Qur\'an recitation',
+      androidNotificationOngoing: true,
+    );
+  } catch (_) {
+    // Background controls are best-effort; playback still works in-app.
+  }
+  try {
+    await RemindersService.instance.init();
+    await RemindersService.instance.syncFromPrefs();
+  } catch (_) {}
   runApp(const IlmNafiApp());
 }
 
@@ -154,6 +172,7 @@ class _SessionGateState extends State<_SessionGate> {
     SessionController.instance.addListener(_onSessionChanged);
     // Restore a stored session on launch, behind the branded splash.
     SessionController.instance.bootstrap();
+    unawaited(LocalData.instance.ensureLoaded());
     _splashTimer = Timer(_minimumSplash, () {
       if (mounted) setState(() => _splashElapsed = true);
     });
@@ -190,7 +209,10 @@ class _SessionGateState extends State<_SessionGate> {
           if (!_splashElapsed || status == SessionStatus.checking) {
             child = const _SplashScreen(key: ValueKey('splash'));
           } else if (status == SessionStatus.signedIn) {
-            child = const AppShell(key: ValueKey('shell'));
+            child = AppLockGate(
+              key: const ValueKey('shell'),
+              child: const AppShell(),
+            );
           } else {
             child = const AuthScreen(key: ValueKey('auth'));
           }

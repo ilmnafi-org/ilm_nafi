@@ -265,6 +265,8 @@ class PrayerMoment {
       local: asString(json['local']) ?? '',
     );
   }
+
+  Map<String, dynamic> toJson() => {'utc': utc, 'local': local};
 }
 
 class NextPrayer {
@@ -289,6 +291,13 @@ class NextPrayer {
       inSeconds: asInt(json['inSeconds']),
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'at': at,
+        'local': local,
+        'inSeconds': inSeconds,
+      };
 }
 
 class PrayerTimes {
@@ -329,6 +338,15 @@ class PrayerTimes {
       next: next is Map<String, dynamic> ? NextPrayer.fromJson(next) : null,
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'date': date,
+        'timezone': timezone,
+        'method': method,
+        'asr': asr,
+        'times': times.map((key, value) => MapEntry(key, value.toJson())),
+        if (next != null) 'next': next!.toJson(),
+      };
 }
 
 class RamadanTimes {
@@ -429,6 +447,16 @@ class Ayah {
       sajdah: asBool(json['sajdah']),
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'surah_id': surahId,
+        'ayah_number': ayahNumber,
+        'text': text,
+        'juz_number': juzNumber,
+        if (pageNumber != null) 'page_number': pageNumber,
+        'sajdah': sajdah,
+      };
 }
 
 class TranslationSource {
@@ -464,6 +492,16 @@ class TranslationSource {
       sourceUrl: asString(json['sourceUrl']) ?? '',
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'key': key,
+        'kind': kind,
+        'language': language,
+        'title': title,
+        'version': version,
+        'attribution': attribution,
+        'sourceUrl': sourceUrl,
+      };
 }
 
 class TranslatedAyah {
@@ -485,6 +523,12 @@ class TranslatedAyah {
       footnotes: asString(json['footnotes']),
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'ayah': ayah,
+        'text': text,
+        if (footnotes != null) 'footnotes': footnotes,
+      };
 }
 
 class SurahTranslation {
@@ -523,6 +567,13 @@ class SurahTranslation {
       ayahs: asList(json['ayahs']).map(TranslatedAyah.fromJson).toList(),
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'key': key,
+        'surah': surah,
+        'source': source.toJson(),
+        'ayahs': ayahs.map((item) => item.toJson()).toList(),
+      };
 }
 
 class ReadingProgress {

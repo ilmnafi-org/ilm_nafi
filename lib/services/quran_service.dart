@@ -28,6 +28,19 @@ class QuranService {
     return asList(list).map(Ayah.fromJson).toList();
   }
 
+  Future<List<Ayah>> _passage(String path, {required bool auth}) async {
+    final data = await _api.get(path, auth: auth);
+    final map = asMap(data);
+    final list = map.containsKey('ayahs') ? map['ayahs'] : data;
+    return asList(list).map(Ayah.fromJson).toList();
+  }
+
+  Future<List<Ayah>> juz(int juz) => _passage('/quran/juz/$juz', auth: false);
+
+  Future<List<Ayah>> hizb(int hizb) => _passage('/quran/hizb/$hizb', auth: true);
+
+  Future<List<Ayah>> page(int page) => _passage('/quran/pages/$page', auth: true);
+
   Future<List<TranslationSource>> translationSources({
     String? language,
     String? kind,

@@ -4,7 +4,10 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../core/formatters.dart';
+import '../core/local_data.dart';
+import '../core/reminders.dart';
 import '../core/session.dart';
+import '../core/snapshots.dart';
 import '../i18n/app_language.dart';
 import '../models/models.dart';
 import '../services/adhkar_service.dart';
@@ -16,17 +19,26 @@ import '../services/quran_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/brand_logo.dart';
 import '../widgets/entrance.dart';
+import '../widgets/player_widgets.dart';
 import 'adhkar_page.dart';
 import 'dua_page.dart';
 import 'hadith_page.dart';
 import 'khatm_page.dart';
 import 'learn_page.dart';
+import 'library_page.dart';
 import 'notifications_page.dart';
+import 'onboarding_page.dart';
 import 'opportunities_page.dart';
 import 'prayer_settings_page.dart';
+import 'prayer_tools.dart';
 import 'profile_page.dart';
+import 'quran_index_page.dart';
+import 'quran_playlists_page.dart';
 import 'quran_reader_page.dart';
+import 'reading_plan_page.dart';
+import 'reminders_page.dart';
 import 'salah_page.dart';
+import 'search_page.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
@@ -57,19 +69,24 @@ class _AppShellState extends State<AppShell> {
     ];
 
     return Scaffold(
-      body: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 320),
-        switchInCurve: Curves.easeOutCubic,
-        switchOutCurve: Curves.easeInCubic,
-        transitionBuilder: (child, animation) => FadeTransition(
-          opacity: animation,
-          child: SlideTransition(
-            position: Tween<Offset>(begin: const Offset(.045, 0), end: Offset.zero).animate(animation),
-            child: child,
+      body: Column(children: [
+        Expanded(
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 320),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: SlideTransition(
+                position: Tween<Offset>(begin: const Offset(.045, 0), end: Offset.zero).animate(animation),
+                child: child,
+              ),
+            ),
+            child: KeyedSubtree(key: ValueKey(_selectedIndex), child: pages[_selectedIndex]),
           ),
         ),
-        child: KeyedSubtree(key: ValueKey(_selectedIndex), child: pages[_selectedIndex]),
-      ),
+        const QuranMiniBar(),
+      ]),
       bottomNavigationBar: _BottomNav(
         selectedIndex: _selectedIndex,
         destinations: destinations,
@@ -198,14 +215,29 @@ class _HomePageState extends State<_HomePage> {
                 children: [
                   Reveal(
                     child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                      const BrandLogo(compact: true),
-                      FutureBuilder<NotificationFeed>(
-                        future: _feed,
-                        builder: (context, snapshot) => _BellButton(
-                          unread: snapshot.data?.unreadCount ?? 0,
-                          onTap: _openNotifications,
+                      const Expanded(
+                        child: FittedBox(
+                          alignment: Alignment.centerLeft,
+                          fit: BoxFit.scaleDown,
+                          child: BrandLogo(compact: true),
                         ),
                       ),
+                      Row(children: [
+                        IconButton(
+                          tooltip: 'Search everything',
+                          onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute(builder: (_) => const GlobalSearchPage()),
+                          ),
+                          icon: const Icon(CupertinoIcons.search, color: AppColors.ink),
+                        ),
+                        FutureBuilder<NotificationFeed>(
+                          future: _feed,
+                          builder: (context, snapshot) => _BellButton(
+                            unread: snapshot.data?.unreadCount ?? 0,
+                            onTap: _openNotifications,
+                          ),
+                        ),
+                      ]),
                     ]),
                   ),
                   Reveal(
@@ -220,6 +252,7 @@ class _HomePageState extends State<_HomePage> {
                               color: AppColors.ink, fontSize: 28, fontWeight: FontWeight.w800, letterSpacing: -.7)),
                     ]),
                   ),
+                  const _SetupBanner(),
                   Reveal(
                     delay: const Duration(milliseconds: 100),
                     child: Padding(
@@ -228,6 +261,15 @@ class _HomePageState extends State<_HomePage> {
                     ),
                   ),
                   const _NowPlayingSection(),
+                  const _PostSalahPrompt(),
+                  const _WorshipSummaryCard(),
+                  Reveal(
+                    delay: const Duration(milliseconds: 130),
+                    child: const Padding(
+                      padding: EdgeInsets.only(top: 12),
+                      child: _HomeReadingPlanCard(),
+                    ),
+                  ),
                   Reveal(
                     delay: const Duration(milliseconds: 150),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -248,6 +290,8 @@ class _HomePageState extends State<_HomePage> {
                       const _SectionHeader(title: 'Continue reading', action: 'Open Qur\'an'),
                       const SizedBox(height: 12),
                       const _ContinueReadingCard(),
+                      const SizedBox(height: 12),
+                      const _ContinueLearningCard(),
                     ]),
                   ),
                   Reveal(
@@ -257,6 +301,7 @@ class _HomePageState extends State<_HomePage> {
                       child: const _ScholarshipsPreview(),
                     ),
                   ),
+                  const _SavedScholarshipsSection(),
                   Reveal(
                     delay: const Duration(milliseconds: 300),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -292,6 +337,464 @@ class _HomePageState extends State<_HomePage> {
       );
 }
 
+class _SetupBanner extends StatelessWidget {
+  const _SetupBanner();
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: LocalData.instance,
+        builder: (context, _) {
+          if (LocalData.instance.onboardingDone) return const SizedBox.shrink();
+          return Padding(
+            padding: const EdgeInsets.only(top: 14),
+            child: Material(
+              color: AppColors.gold.withValues(alpha: .14),
+              borderRadius: BorderRadius.circular(16),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const OnboardingPage()),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
+                  child: Row(children: [
+                    const Icon(CupertinoIcons.sparkles, color: AppColors.forest, size: 17),
+                    const SizedBox(width: 9),
+                    const Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('Finish setting up',
+                            style: TextStyle(
+                                color: AppColors.ink,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800)),
+                        SizedBox(height: 2),
+                        Text('Prayer, reciter, reminders and reading appearance',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: AppColors.muted, fontSize: 9.5)),
+                      ]),
+                    ),
+                    IconButton(
+                      tooltip: 'Dismiss',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () {
+                        LocalData.instance.onboardingDone = true;
+                      },
+                      icon: const Icon(CupertinoIcons.xmark,
+                          color: AppColors.muted, size: 15),
+                    ),
+                  ]),
+                ),
+              ),
+            ),
+          );
+        },
+      );
+}
+
+class _PostSalahPrompt extends StatelessWidget {
+  const _PostSalahPrompt();
+
+  ({String name, int minutes})? _recentPrayer() {
+    final cached = LocalData.instance.cachedPrayerTimes;
+    if (cached == null) return null;
+    final times = cached['times'];
+    if (times is! Map) return null;
+    final now = DateTime.now();
+    for (final name in PrayerTimes.order) {
+      final raw = times[name];
+      if (raw is! Map) continue;
+      final local = '${raw['local'] ?? ''}';
+      final parts = local.split(':');
+      if (parts.length < 2) continue;
+      final hour = int.tryParse(parts[0]);
+      final minute = int.tryParse(parts[1]);
+      if (hour == null || minute == null) continue;
+      final at = DateTime(now.year, now.month, now.day, hour, minute);
+      final diff = now.difference(at).inMinutes;
+      if (diff >= 0 && diff <= 45) {
+        return (name: name, minutes: diff);
+      }
+    }
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final recent = _recentPrayer();
+    if (recent == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Material(
+        color: const Color(0xFFEFF4EC),
+        borderRadius: BorderRadius.circular(18),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => const AdhkarPage()),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(children: [
+              Container(
+                width: 38,
+                height: 38,
+                alignment: Alignment.center,
+                decoration: const BoxDecoration(color: AppColors.forest, shape: BoxShape.circle),
+                child: const Icon(CupertinoIcons.sun_max, color: Colors.white, size: 18),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('${Formats.titleCase(recent.name)} adhkar',
+                      style: const TextStyle(
+                          color: AppColors.ink, fontSize: 13, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 2),
+                  Text(
+                    recent.minutes < 1
+                        ? 'The prayer just began. Read the post-salah remembrance.'
+                        : 'You prayed ${recent.minutes} min ago — read the post-salah adhkar.',
+                    style: const TextStyle(color: AppColors.muted, fontSize: 11, height: 1.3),
+                  ),
+                ]),
+              ),
+              const Icon(CupertinoIcons.chevron_right, color: AppColors.forest, size: 16),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _WorshipSummaryCard extends StatelessWidget {
+  const _WorshipSummaryCard();
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: LocalData.instance,
+        builder: (context, _) {
+          final data = LocalData.instance;
+          return Padding(
+            padding: const EdgeInsets.only(top: 16),
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(color: AppColors.line),
+              ),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  const Expanded(
+                    child: Text('Your worship today',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            color: AppColors.ink,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w800)),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: AppColors.mist,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text('${data.readingStreak} day streak',
+                        style: const TextStyle(
+                            color: AppColors.forest,
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w800)),
+                  ),
+                ]),
+                const SizedBox(height: 14),
+                Row(children: [
+                  _SummaryStat(
+                    icon: CupertinoIcons.book,
+                    value: '${data.todayVerses}',
+                    label: 'verses read',
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const ReadingPlanPage()),
+                    ),
+                  ),
+                  _SummaryStat(
+                    icon: CupertinoIcons.check_mark_circled,
+                    value: '${data.prayersLoggedOn(DateTime.now())}/5',
+                    label: 'prayers logged',
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const PrayerLogPage()),
+                    ),
+                  ),
+                  FutureBuilder<AdhkarToday>(
+                    future: const AdhkarService().today(),
+                    builder: (context, snapshot) => _SummaryStat(
+                      icon: CupertinoIcons.sun_max,
+                      value: '${snapshot.data?.overallPercent ?? 0}%',
+                      label: 'adhkar',
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => const AdhkarPage()),
+                      ),
+                    ),
+                  ),
+                  _SummaryStat(
+                    icon: CupertinoIcons.heart,
+                    value: '${data.hadithBookmarks.length}',
+                    label: 'saved hadith',
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const LibraryPage()),
+                    ),
+                  ),
+                ]),
+              ]),
+            ),
+          );
+        },
+      );
+}
+
+class _SummaryStat extends StatelessWidget {
+  const _SummaryStat({
+    required this.icon,
+    required this.value,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String value;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Expanded(
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Column(children: [
+              Icon(icon, size: 16, color: AppColors.forest),
+              const SizedBox(height: 5),
+              Text(value,
+                  style: const TextStyle(
+                      color: AppColors.ink, fontSize: 15, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 1),
+              Text(label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: AppColors.muted, fontSize: 8.5)),
+            ]),
+          ),
+        ),
+      );
+}
+
+class _HomeReadingPlanCard extends StatelessWidget {
+  const _HomeReadingPlanCard();
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: LocalData.instance,
+        builder: (context, _) {
+          final data = LocalData.instance;
+          final goal = data.dailyVerseGoal;
+          final today = data.todayVerses;
+          final progress = (today / goal).clamp(0.0, 1.0).toDouble();
+          return Material(
+            color: AppColors.deepForest,
+            borderRadius: BorderRadius.circular(20),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(20),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const ReadingPlanPage()),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    const Icon(CupertinoIcons.book, color: AppColors.gold, size: 16),
+                    const SizedBox(width: 7),
+                    const Expanded(
+                      child: Text('Qur\'an reading plan',
+                          style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w800)),
+                    ),
+                    Text('$today / $goal verses',
+                        style: const TextStyle(color: AppColors.mint, fontSize: 10.5)),
+                    const SizedBox(width: 4),
+                    const Icon(CupertinoIcons.chevron_right, color: Colors.white38, size: 14),
+                  ]),
+                  const SizedBox(height: 10),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(
+                      value: progress,
+                      minHeight: 5,
+                      color: AppColors.gold,
+                      backgroundColor: Colors.white.withValues(alpha: .14),
+                    ),
+                  ),
+                  const SizedBox(height: 7),
+                  Text(
+                    today >= goal
+                        ? 'Target reached today. May Allah accept it.'
+                        : '${goal - today} verses to today\'s target · ${data.readingStreak} day streak',
+                    style: const TextStyle(color: Colors.white60, fontSize: 10),
+                  ),
+                ]),
+              ),
+            ),
+          );
+        },
+      );
+}
+
+class _ContinueLearningCard extends StatelessWidget {
+  const _ContinueLearningCard();
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: LocalData.instance,
+        builder: (context, _) {
+          final recent = LocalData.instance.recentHadith;
+          if (recent.isEmpty) {
+            return Material(
+              color: AppColors.mist,
+              borderRadius: BorderRadius.circular(16),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const HadithPage()),
+                ),
+                child: const Padding(
+                  padding: EdgeInsets.all(13),
+                  child: Row(children: [
+                    Icon(CupertinoIcons.book, color: AppColors.forest, size: 17),
+                    SizedBox(width: 9),
+                    Expanded(
+                      child: Text('Start with a narration from the Prophet ﷺ',
+                          style: TextStyle(
+                              color: AppColors.ink, fontSize: 12, fontWeight: FontWeight.w700)),
+                    ),
+                    Icon(CupertinoIcons.chevron_right, color: AppColors.forest, size: 15),
+                  ]),
+                ),
+              ),
+            );
+          }
+          final hadith = hadithFromSnapshot(recent.first);
+          return Material(
+            color: AppColors.mist,
+            borderRadius: BorderRadius.circular(16),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => HadithDetailPage(hadith: hadith)),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(13),
+                child: Row(children: [
+                  const Icon(CupertinoIcons.book, color: AppColors.forest, size: 17),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      const Text('CONTINUE LEARNING',
+                          style: TextStyle(
+                              color: AppColors.forest,
+                              fontSize: 8.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: .9)),
+                      const SizedBox(height: 2),
+                      Text(hadith.reference,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              color: AppColors.ink,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800)),
+                    ]),
+                  ),
+                  const Icon(CupertinoIcons.chevron_right, color: AppColors.forest, size: 15),
+                ]),
+              ),
+            ),
+          );
+        },
+      );
+}
+
+class _SavedScholarshipsSection extends StatelessWidget {
+  const _SavedScholarshipsSection();
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: LocalData.instance,
+        builder: (context, _) {
+          final saved = LocalData.instance.savedScholarships;
+          if (saved.isEmpty) return const SizedBox.shrink();
+          return Reveal(
+            delay: const Duration(milliseconds: 280),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const SizedBox(height: 24),
+              const _SectionHeader(title: 'Saved scholarships', action: 'My library'),
+              const SizedBox(height: 12),
+              ...saved.take(2).map((snapshot) {
+                final item = scholarshipFromSnapshot(snapshot);
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Material(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(16),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                        builder: (_) => ScholarshipDetailPage(scholarship: item),
+                      )),
+                      child: Container(
+                        padding: const EdgeInsets.all(13),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: AppColors.line),
+                        ),
+                        child: Row(children: [
+                          const Icon(CupertinoIcons.briefcase,
+                              color: AppColors.forest, size: 18),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(item.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                          color: AppColors.ink,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700)),
+                                  const SizedBox(height: 2),
+                                  Text('${item.deadlineText} · ${item.hostCountry}',
+                                      style: const TextStyle(
+                                          color: AppColors.muted, fontSize: 10)),
+                                ]),
+                          ),
+                          const Icon(CupertinoIcons.chevron_right,
+                              color: AppColors.muted, size: 15),
+                        ]),
+                      ),
+                    ),
+                  ),
+                );
+              }),
+            ]),
+          );
+        },
+      );
+}
+
 class _NowPlayingSection extends StatelessWidget {
   const _NowPlayingSection();
 
@@ -322,7 +825,9 @@ class _NowPlayingCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final canStep = audio.hasCurrent && !audio.loading;
     final hasError = audio.error != null;
-    return Container(
+    return GestureDetector(
+      onTap: () => showQuranPlayer(context),
+      child: Container(
       padding: const EdgeInsets.fromLTRB(18, 17, 18, 16),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(26),
@@ -454,7 +959,9 @@ class _NowPlayingCard extends StatelessWidget {
         ]),
         const SizedBox(height: 11),
         Text(
-          audio.stateLabel,
+          audio.sleepTimerActive
+              ? '${audio.stateLabel} · sleeps in ${formatPlaybackTime(audio.sleepRemaining)}'
+              : audio.stateLabel,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           textAlign: TextAlign.center,
@@ -467,7 +974,7 @@ class _NowPlayingCard extends StatelessWidget {
           ),
         ),
       ]),
-    );
+    ));
   }
 }
 
@@ -618,7 +1125,22 @@ class _HomePrayerCardState extends State<_HomePrayerCard> {
 
   Future<PrayerTimes?> _load() {
     _seconds = 0;
-    return const PrayerService().todayOrFallback();
+    return _loadTimes();
+  }
+
+  Future<PrayerTimes?> _loadTimes() async {
+    final times = await const PrayerService().todayOrFallback();
+    if (times != null) {
+      LocalData.instance.cachePrayerTimes(times.toJson());
+      final prayer = SessionController.instance.settings.prayer;
+      unawaited(RemindersService.instance.schedulePrayerAlerts(
+        times,
+        beforeMinutes: prayer?.alerts.beforeMinutes ?? 0,
+      ));
+      return times;
+    }
+    final cached = LocalData.instance.cachedPrayerTimes;
+    return cached == null ? null : PrayerTimes.fromJson(cached);
   }
 
   @override
@@ -799,12 +1321,31 @@ class _HomePrayerCardState extends State<_HomePrayerCard> {
                     Expanded(
                       child: _PrayerTimeSlot(
                         label: Formats.titleCase(prayer),
-                        time: times.moment(prayer) == null ? '—' : Formats.clock(times.moment(prayer)!.local),
+                        time: times.moment(prayer) == null ? '-' : Formats.clock(times.moment(prayer)!.local),
                         highlighted: nextName == prayer,
                       ),
                     ),
                 ],
               ),
+              const SizedBox(height: 10),
+              Row(children: [
+                const Icon(CupertinoIcons.moon_stars, color: AppColors.mint, size: 11),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Text(
+                    hijriToday(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: AppColors.mint, fontSize: 10),
+                  ),
+                ),
+                Text(
+                  Formats.dayLabel(DateTime.now()),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white38, fontSize: 10),
+                ),
+              ]),
             ],
           ),
         );
@@ -1507,6 +2048,54 @@ class _QuickLinksGrid extends StatelessWidget {
         icon: CupertinoIcons.hand_thumbsup,
         color: AppColors.forest,
         open: (context) => const DuaPage(),
+      ),
+      _QuickLink(
+        title: 'Qur\'an index',
+        icon: CupertinoIcons.square_grid_2x2,
+        color: AppColors.forest,
+        open: (context) => const QuranIndexPage(),
+      ),
+      _QuickLink(
+        title: 'Playlists',
+        icon: CupertinoIcons.music_albums,
+        color: AppColors.coral,
+        open: (context) => const QuranPlaylistsPage(),
+      ),
+      _QuickLink(
+        title: 'My library',
+        icon: CupertinoIcons.folder,
+        color: AppColors.gold,
+        open: (context) => const LibraryPage(),
+      ),
+      _QuickLink(
+        title: 'Reading plan',
+        icon: CupertinoIcons.book_circle,
+        color: AppColors.forest,
+        open: (context) => const ReadingPlanPage(),
+      ),
+      _QuickLink(
+        title: 'Reminders',
+        icon: CupertinoIcons.bell,
+        color: AppColors.coral,
+        open: (context) => const RemindersPage(),
+      ),
+      _QuickLink(
+        title: 'Search',
+        icon: CupertinoIcons.search,
+        color: AppColors.forest,
+        open: (context) => const GlobalSearchPage(),
+      ),
+      _QuickLink(
+        title: 'Ramadan',
+        icon: CupertinoIcons.moon_stars,
+        color: AppColors.gold,
+        open: (context) => const RamadanPage(),
+      ),
+      _QuickLink(
+        title: 'Setup guide',
+        icon: CupertinoIcons.sparkles,
+        color: AppColors.coral,
+        open: (context) => const OnboardingPage(),
       ),
     ];
     return GridView.builder(

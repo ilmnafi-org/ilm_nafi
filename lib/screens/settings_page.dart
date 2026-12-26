@@ -5,19 +5,32 @@ import 'package:url_launcher/url_launcher.dart';
 import '../core/api_config.dart';
 import '../core/api_exception.dart';
 import '../core/app_data.dart';
+import '../core/app_lock.dart';
+import '../core/local_data.dart';
+import '../core/share_utils.dart';
 import '../core/session.dart';
 import '../i18n/app_language.dart';
 import '../models/models.dart';
+import '../services/quran_audio.dart';
 import '../theme/app_colors.dart';
 import '../widgets/async_view.dart';
 import '../widgets/content_widgets.dart';
+import '../widgets/player_widgets.dart';
+import '../widgets/reader_settings.dart';
 import 'adhkar_page.dart';
 import 'dua_page.dart';
 import 'edit_profile_page.dart';
 import 'hadith_page.dart';
 import 'khatm_page.dart';
+import 'library_page.dart';
 import 'notifications_page.dart';
+import 'onboarding_page.dart';
 import 'prayer_settings_page.dart';
+import 'prayer_tools.dart';
+import 'quran_index_page.dart';
+import 'quran_playlists_page.dart';
+import 'reading_plan_page.dart';
+import 'reminders_page.dart';
 import 'salah_page.dart';
 
 class SettingsPage extends StatefulWidget {
@@ -157,6 +170,146 @@ class _SettingsPageState extends State<SettingsPage> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _chooseTranslationLanguage() async {
+    final options = const {
+      'en': 'English',
+      'fr': 'French',
+      'ha': 'Hausa',
+      'yo': 'Yoruba',
+      'ar': 'Arabic',
+    };
+    final current = LocalData.instance.preferredTranslationLanguage ?? 'en';
+    final selected = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Qur\'an translation'),
+        children: options.entries
+            .map((entry) => SimpleDialogOption(
+                  onPressed: () => Navigator.pop(context, entry.key),
+                  child: Row(children: [
+                    Expanded(child: Text(entry.value)),
+                    if (entry.key == current)
+                      const Icon(CupertinoIcons.check_mark, color: AppColors.forest, size: 18),
+                  ]),
+                ))
+            .toList(),
+      ),
+    );
+    if (selected == null) return;
+    LocalData.instance.preferredTranslationLanguage = selected;
+    LocalData.instance.preferredSourceKey = null;
+    if (mounted) {
+      setState(() {});
+      showSnack(context, 'Translation language set to ${options[selected]}.');
+    }
+  }
+
+  Future<String?> _askPin({bool confirm = false}) async {
+    final first = TextEditingController();
+    final second = TextEditingController();
+    final pin = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(confirm ? 'Set an app PIN' : 'Enter your PIN'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(
+            controller: first,
+            obscureText: true,
+            keyboardType: TextInputType.number,
+            maxLength: 8,
+            autofocus: true,
+            decoration: const InputDecoration(labelText: 'PIN (4–8 digits)', counterText: ''),
+          ),
+          if (confirm) ...[
+            const SizedBox(height: 8),
+            TextField(
+              controller: second,
+              obscureText: true,
+              keyboardType: TextInputType.number,
+              maxLength: 8,
+              decoration: const InputDecoration(labelText: 'Confirm PIN', counterText: ''),
+            ),
+          ],
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          FilledButton(
+            onPressed: () {
+              final value = first.text.trim();
+              if (value.length < 4) return;
+              if (confirm && value != second.text.trim()) return;
+              Navigator.pop(context, value);
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    first.dispose();
+    second.dispose();
+    return pin;
+  }
+
+  Future<void> _toggleAppLock(bool value) async {
+    if (value) {
+      final pin = await _askPin(confirm: true);
+      if (pin == null) return;
+      await AppLockService.savePin(pin);
+      LocalData.instance.appLockEnabled = true;
+      if (mounted) {
+        setState(() {});
+        showSnack(context, 'App lock enabled. You will need this PIN or biometrics next time.');
+      }
+      return;
+    }
+    final verified = await AppLockService.instance.authenticate(reason: 'Turn off app lock');
+    if (verified) {
+      LocalData.instance.appLockEnabled = false;
+      await AppLockService.clearPin();
+      if (mounted) setState(() {});
+      return;
+    }
+    final pin = await _askPin();
+    if (pin == null) return;
+    final ok = await AppLockService.verifyPin(pin);
+    if (!ok) {
+      if (mounted) showSnack(context, 'That PIN did not match.');
+      return;
+    }
+    LocalData.instance.appLockEnabled = false;
+    await AppLockService.clearPin();
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _exportData() async {
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Export your data'),
+        content: const Text(
+          'A JSON copy of your on-device data — bookmarks, notes, reading plan, prayer log, '
+          'playlists, reminders and preferences — will be shared through the system sheet.',
+          style: TextStyle(fontSize: 13, height: 1.5),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          FilledButton(
+            onPressed: () async {
+              Navigator.pop(context);
+              await shareText(LocalData.instance.exportJson(),
+                  subject: 'Ilm Nafi data export');
+            },
+            child: const Text('Export'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _openAppearance() {
+    showReaderSettings(context);
   }
 
   void _showSources() {
@@ -357,6 +510,30 @@ class _SettingsPageState extends State<SettingsPage> {
                   value: settings.explicitContentFilter,
                   onChanged: _busy ? (_) {} : _toggleExplicitFilter,
                 ),
+                SettingsTile(
+                  icon: CupertinoIcons.textformat_size,
+                  title: 'Reading appearance',
+                  subtitle:
+                      '${readerThemes[LocalData.instance.readerTheme] ?? 'Warm paper'} · text size',
+                  onTap: _openAppearance,
+                ),
+                SettingsTile(
+                  icon: CupertinoIcons.text_bubble,
+                  title: 'Qur\'an translation',
+                  subtitle: const {'en': 'English', 'fr': 'French', 'ha': 'Hausa', 'yo': 'Yoruba', 'ar': 'Arabic'}[
+                          LocalData.instance.preferredTranslationLanguage ?? 'en'] ??
+                      'English',
+                  onTap: _chooseTranslationLanguage,
+                ),
+                SettingsTile(
+                  icon: CupertinoIcons.mic,
+                  title: 'Default reciter',
+                  subtitle: QuranAudioController.shared.reciter.name,
+                  onTap: () async {
+                    await showReciterPicker(context);
+                    if (mounted) setState(() {});
+                  },
+                ),
                 const SizedBox(height: 22),
                 const SettingsGroupLabel('PRAYER'),
                 SettingsTile(
@@ -385,6 +562,38 @@ class _SettingsPageState extends State<SettingsPage> {
                   subtitle: 'Next prayer, Qibla and Ramadan timings',
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(builder: (_) => const SalahPage()),
+                  ),
+                ),
+                SettingsTile(
+                  icon: CupertinoIcons.calendar,
+                  title: 'Monthly timetable',
+                  subtitle: 'Fajr to Isha for the whole month',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const MonthlyPrayerPage()),
+                  ),
+                ),
+                SettingsTile(
+                  icon: CupertinoIcons.check_mark_circled,
+                  title: 'Prayer log',
+                  subtitle: 'Mark and track each salah',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const PrayerLogPage()),
+                  ),
+                ),
+                SettingsTile(
+                  icon: CupertinoIcons.location,
+                  title: 'Saved locations',
+                  subtitle: 'Switch between the cities you pray in',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const SavedLocationsPage()),
+                  ),
+                ),
+                SettingsTile(
+                  icon: CupertinoIcons.moon_stars,
+                  title: 'Ramadan calendar',
+                  subtitle: 'Suhoor, iftar and fasting tracker',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const RamadanPage()),
                   ),
                 ),
                 const SizedBox(height: 22),
@@ -429,16 +638,91 @@ class _SettingsPageState extends State<SettingsPage> {
                     MaterialPageRoute(builder: (_) => const NotificationsPage()),
                   ),
                 ),
+                SettingsTile(
+                  icon: CupertinoIcons.folder,
+                  title: 'My library',
+                  subtitle: 'Saved hadith, du\'a, scholarships and notes',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const LibraryPage()),
+                  ),
+                ),
+                SettingsTile(
+                  icon: CupertinoIcons.square_grid_2x2,
+                  title: 'Qur\'an index',
+                  subtitle: 'Browse by juz\', hizb or mushaf page',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const QuranIndexPage()),
+                  ),
+                ),
+                SettingsTile(
+                  icon: CupertinoIcons.music_albums,
+                  title: 'Playlists',
+                  subtitle: 'Queue surahs for continuous recitation',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const QuranPlaylistsPage()),
+                  ),
+                ),
+                SettingsTile(
+                  icon: CupertinoIcons.book_circle,
+                  title: 'Reading plan',
+                  subtitle:
+                      '${LocalData.instance.dailyVerseGoal} verses a day · ${LocalData.instance.readingStreak} day streak',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const ReadingPlanPage()),
+                  ),
+                ),
+                SettingsTile(
+                  icon: CupertinoIcons.bell,
+                  title: 'Reminders',
+                  subtitle: 'Adhkar, hadith, prayer and scholarship alerts',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const RemindersPage()),
+                  ),
+                ),
+                const SizedBox(height: 22),
+                const SettingsGroupLabel('SECURITY & DATA'),
+                SettingsSwitch(
+                  icon: CupertinoIcons.lock,
+                  title: 'App lock',
+                  subtitle: 'Require biometrics or a PIN to open Ilm Nafi',
+                  value: LocalData.instance.appLockEnabled,
+                  onChanged: _busy ? (_) {} : _toggleAppLock,
+                ),
+                SettingsSwitch(
+                  icon: CupertinoIcons.arrow_down_circle,
+                  title: 'Offline cache',
+                  subtitle: 'Keep the last surah and prayer times available offline',
+                  value: LocalData.instance.offlineCacheEnabled,
+                  onChanged: (value) {
+                    LocalData.instance.offlineCacheEnabled = value;
+                    setState(() {});
+                  },
+                ),
+                SettingsTile(
+                  icon: CupertinoIcons.trash,
+                  title: 'Clear offline cache',
+                  subtitle: 'Remove cached surah text and prayer times',
+                  onTap: () {
+                    LocalData.instance.clearCache();
+                    showSnack(context, 'Offline cache cleared.');
+                  },
+                ),
+                SettingsTile(
+                  icon: CupertinoIcons.arrow_up_doc,
+                  title: 'Export my data',
+                  subtitle: 'Download your bookmarks, notes and logs as JSON',
+                  onTap: _exportData,
+                ),
                 const SizedBox(height: 22),
                 SettingsGroupLabel(strings.about),
                 SettingsTile(
                   icon: CupertinoIcons.info,
                   title: strings.aboutIlmNafi,
-                  subtitle: 'Version 1.0.0 · api.ilm-naafi.com',
+                  subtitle: 'Version 1.1.0 · api.ilm-naafi.com',
                   onTap: () => showAboutDialog(
                     context: context,
                     applicationName: 'Ilm Nafi',
-                    applicationVersion: '1.0.0',
+                    applicationVersion: '1.1.0',
                     applicationLegalese:
                         'Qur\'an text: QuranEnc.com. Hadith: Sunnah.com and HadeethEnc.com. '
                         'Content is shown verbatim with source credit.',
@@ -455,6 +739,14 @@ class _SettingsPageState extends State<SettingsPage> {
                   title: 'Terms & privacy',
                   subtitle: 'Open ilm-naafi.com',
                   onTap: () => launchUrl(Uri.parse(ApiConfig.webUrl)),
+                ),
+                SettingsTile(
+                  icon: CupertinoIcons.sparkles,
+                  title: 'Setup guide',
+                  subtitle: 'Prayer, language, reminders and reciter',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const OnboardingPage()),
+                  ),
                 ),
                 const SizedBox(height: 26),
                 OutlinedButton(

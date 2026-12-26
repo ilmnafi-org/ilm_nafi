@@ -4,6 +4,9 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../core/api_exception.dart';
+import '../core/local_data.dart';
+import '../core/share_utils.dart';
+import '../core/snapshots.dart';
 import '../models/models.dart';
 import '../services/hadith_service.dart';
 import '../theme/app_colors.dart';
@@ -725,14 +728,70 @@ class HadithEntryCard extends StatelessWidget {
 /*                                   Detail                                   */
 /* -------------------------------------------------------------------------- */
 
-class HadithDetailPage extends StatelessWidget {
+class HadithDetailPage extends StatefulWidget {
   const HadithDetailPage({super.key, required this.hadith});
 
   final Hadith hadith;
 
   @override
+  State<HadithDetailPage> createState() => _HadithDetailPageState();
+}
+
+class _HadithDetailPageState extends State<HadithDetailPage> {
+  Hadith get hadith => widget.hadith;
+
+  @override
+  void initState() {
+    super.initState();
+    LocalData.instance.addRecentHadith(hadithSnapshot(hadith));
+  }
+
+  Future<void> _toggleBookmark() async {
+    LocalData.instance.toggleHadithBookmark(hadithSnapshot(hadith));
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _share() async {
+    final url = hadith.collection.isEmpty || hadith.hadithNumber.isEmpty
+        ? 'https://sunnah.com'
+        : 'https://sunnah.com/${hadith.collection}:${hadith.hadithNumber}';
+    final text = '${hadith.reference}\n\n${hadith.arabic}\n\n${hadith.english.trim()}\n\nSource: Sunnah.com\n$url';
+    await shareText(text, subject: hadith.reference);
+  }
+
+  Future<void> _editNote() async {
+    final key = 'hadith:${hadith.id}';
+    final controller = TextEditingController(text: LocalData.instance.noteFor(key));
+    final saved = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Note on this narration'),
+        content: TextField(
+          controller: controller,
+          maxLines: 5,
+          autofocus: true,
+          decoration: const InputDecoration(hintText: 'Your reflection'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(context, ''), child: const Text('Delete')),
+          FilledButton(
+              onPressed: () => Navigator.pop(context, controller.text),
+              child: const Text('Save')),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (saved == null) return;
+    LocalData.instance.setNote(key, saved);
+    if (mounted) setState(() {});
+  }
+
+  @override
   Widget build(BuildContext context) {
     final grade = hadith.grades.isEmpty ? null : hadith.grades.first;
+    final bookmarked = LocalData.instance.isHadithBookmarked(hadith.id);
+    final note = LocalData.instance.noteFor('hadith:${hadith.id}');
     return ContentScaffold(
       child: ListView(
         padding: const EdgeInsets.fromLTRB(20, 18, 20, 30),
@@ -742,7 +801,56 @@ class HadithDetailPage extends StatelessWidget {
             subtitle: hadith.reference,
             onBack: () => Navigator.pop(context),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 14),
+          Row(children: [
+            OutlinedButton.icon(
+              onPressed: _toggleBookmark,
+              icon: Icon(
+                  bookmarked ? CupertinoIcons.bookmark_solid : CupertinoIcons.bookmark,
+                  size: 16),
+              label: Text(bookmarked ? 'Saved' : 'Save'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: bookmarked ? AppColors.gold : AppColors.forest,
+                side: const BorderSide(color: AppColors.line),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
+            const SizedBox(width: 8),
+            OutlinedButton.icon(
+              onPressed: _share,
+              icon: const Icon(CupertinoIcons.share, size: 16),
+              label: const Text('Share'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.forest,
+                side: const BorderSide(color: AppColors.line),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
+            const SizedBox(width: 8),
+            OutlinedButton.icon(
+              onPressed: _editNote,
+              icon: const Icon(CupertinoIcons.pencil, size: 16),
+              label: Text(note.isEmpty ? 'Note' : 'Edit note'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.forest,
+                side: const BorderSide(color: AppColors.line),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
+          ]),
+          if (note.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(13),
+              decoration: BoxDecoration(
+                color: AppColors.gold.withValues(alpha: .12),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Text(note,
+                  style: const TextStyle(color: AppColors.ink, fontSize: 12.5, height: 1.45)),
+            ),
+          ],
+          const SizedBox(height: 16),
           if (hadith.chapterTitle.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
@@ -855,6 +963,35 @@ class HadithSearchPage extends StatefulWidget {
 
 class _HadithSearchPageState extends State<HadithSearchPage> {
   final _hadith = const HadithService();
+  final _book = TextEditingController();
+  String? _collection;
+  bool _gradedOnly = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _collection = widget.collection;
+  }
+
+  @override
+  void dispose() {
+    _book.dispose();
+    super.dispose();
+  }
+
+  Future<List<Hadith>> _load() async {
+    final results = await _hadith.search(
+      widget.query,
+      collection: _collection,
+      limit: 60,
+    );
+    final book = _book.text.trim();
+    return results.where((hadith) {
+      if (book.isNotEmpty && hadith.bookNumber != book) return false;
+      if (_gradedOnly && hadith.grades.isEmpty) return false;
+      return true;
+    }).toList();
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -867,40 +1004,139 @@ class _HadithSearchPageState extends State<HadithSearchPage> {
             onPressed: () => Navigator.pop(context),
             icon: const Icon(CupertinoIcons.chevron_left, color: AppColors.ink),
           ),
-          title: Text('“${widget.query}”',
+          title: Text('"${widget.query}"',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: AppColors.ink, fontSize: 16, fontWeight: FontWeight.w800)),
+              style: const TextStyle(
+                  color: AppColors.ink, fontSize: 16, fontWeight: FontWeight.w800)),
         ),
-        body: AsyncView<List<Hadith>>(
-          load: () => _hadith.search(widget.query, collection: widget.collection, limit: 40),
-          loadingLabel: 'Searching narrations',
-          isEmpty: (data) => data.isEmpty,
-          emptyBuilder: (context) => const Center(
-            child: Padding(
-              padding: EdgeInsets.all(28),
-              child: Text(
-                'No narration matched that search. Try a shorter phrase or a different word.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: AppColors.muted, fontSize: 13, height: 1.5),
+        body: Column(children: [
+          SizedBox(
+            height: 42,
+            child: FutureBuilder<List<HadithCollection>>(
+              future: _hadith.collections(),
+              builder: (context, snapshot) {
+                final collections = snapshot.data ?? const <HadithCollection>[];
+                return ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(right: 7),
+                      child: ChoiceChip(
+                        label: const Text('All collections'),
+                        selected: _collection == null,
+                        selectedColor: AppColors.mist,
+                        backgroundColor: AppColors.surface,
+                        side: const BorderSide(color: AppColors.line),
+                        labelStyle: TextStyle(
+                            color: _collection == null ? AppColors.forest : AppColors.muted,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700),
+                        onSelected: (_) => setState(() => _collection = null),
+                      ),
+                    ),
+                    ...collections.map((collection) => Padding(
+                          padding: const EdgeInsets.only(right: 7),
+                          child: ChoiceChip(
+                            label: Text(collection.titleEn),
+                            selected: _collection == collection.name,
+                            selectedColor: AppColors.mist,
+                            backgroundColor: AppColors.surface,
+                            side: const BorderSide(color: AppColors.line),
+                            labelStyle: TextStyle(
+                                color: _collection == collection.name
+                                    ? AppColors.forest
+                                    : AppColors.muted,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700),
+                            onSelected: (_) => setState(
+                                () => _collection = _collection == collection.name ? null : collection.name),
+                          ),
+                        )),
+                  ],
+                );
+              },
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 6),
+            child: Row(children: [
+              SizedBox(
+                width: 104,
+                height: 42,
+                child: TextField(
+                  controller: _book,
+                  keyboardType: TextInputType.number,
+                  onChanged: (_) => setState(() {}),
+                  decoration: const InputDecoration(
+                    hintText: 'Book #',
+                    isDense: true,
+                    contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              FilterChip(
+                label: const Text('Graded only'),
+                selected: _gradedOnly,
+                selectedColor: AppColors.mist,
+                backgroundColor: AppColors.surface,
+                side: const BorderSide(color: AppColors.line),
+                labelStyle: TextStyle(
+                    color: _gradedOnly ? AppColors.forest : AppColors.muted,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700),
+                onSelected: (value) => setState(() => _gradedOnly = value),
+              ),
+              const Spacer(),
+              TextButton(
+                onPressed: () {
+                  _book.clear();
+                  setState(() {
+                    _collection = null;
+                    _gradedOnly = false;
+                  });
+                },
+                child: const Text('Reset',
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+              ),
+            ]),
+          ),
+          Expanded(
+            child: AsyncView<List<Hadith>>(
+              key: ValueKey('$_collection|${_book.text}|$_gradedOnly'),
+              load: _load,
+              loadingLabel: 'Searching narrations',
+              isEmpty: (data) => data.isEmpty,
+              emptyBuilder: (context) => const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(28),
+                  child: Text(
+                    'No narration matched those filters. Try a shorter phrase or a different collection.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: AppColors.muted, fontSize: 13, height: 1.5),
+                  ),
+                ),
+              ),
+              builder: (context, results, refresh) => ListView(
+                padding: const EdgeInsets.fromLTRB(20, 6, 20, 30),
+                children: [
+                  Text('${results.length} results',
+                      style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+                  const SizedBox(height: 12),
+                  ...results.map((hadith) => HadithEntryCard(
+                        hadith: hadith,
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                              builder: (_) => HadithDetailPage(hadith: hadith)),
+                        ),
+                      )),
+                ],
               ),
             ),
           ),
-          builder: (context, results, refresh) => ListView(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 30),
-            children: [
-              Text('${results.length} results',
-                  style: const TextStyle(color: AppColors.muted, fontSize: 12)),
-              const SizedBox(height: 12),
-              ...results.map((hadith) => HadithEntryCard(
-                    hadith: hadith,
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => HadithDetailPage(hadith: hadith)),
-                    ),
-                  )),
-            ],
-          ),
-        ),
+        ]),
       );
 }
 

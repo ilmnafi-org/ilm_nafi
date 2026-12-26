@@ -24,6 +24,9 @@ abstract final class Formats {
 
   static String stamp(DateTime date) => _stamp.format(date);
 
+  static String monthName(int month) =>
+      DateFormat('MMMM').format(DateTime(2000, month));
+
   /// `01:42:18` style countdown.
   static String countdown(Duration duration) {
     if (duration.isNegative) return '00:00:00';
